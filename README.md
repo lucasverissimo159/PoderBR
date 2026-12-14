@@ -9,6 +9,17 @@ Our central question is:
 
 We start with the proteins domain (beef, pork, chicken, eggs) and will evolve to other consumption categories.
 
+## O que o site mostra hoje
+
+Para cada um dos 27 estados (e o Brasil), de 2012 a 2025: se a renda média per
+capita passou a comprar mais ou menos carne bovina, carne suína, frango e ovos;
+comparação entre dois anos quaisquer; ranking dos estados; e a calculadora
+"compraria o mesmo?". Interface em português e inglês. Fontes: IBGE (PNAD
+Contínua anual, tabela 7531; IPCA, tabelas 1419 e 7060). Metodologia em
+`docs/METHODOLOGY.md` (seção 4) e na página Metodologia do site.
+
+Atualizar os dados: `python scripts/build_dataset.py` (ver `data/raw/README.md`).
+
 ## Core Principles
 
 - **Evidence first:** Primary sources, documented provenance.

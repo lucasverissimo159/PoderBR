@@ -8,7 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse
 
-from app.api.routes import affordability, health, quality
+from app.api.routes import affordability, health, quality, states
 from app.core.config import settings
 from app.core.exceptions import DomainException, domain_exception_handler
 from app.core.logging import setup_logging
@@ -58,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(
         affordability.router, prefix=settings.API_V1_STR, tags=["Analytics"]
     )
+    app.include_router(states.router, prefix=settings.API_V1_STR, tags=["States"])
     app.include_router(
         quality.router, prefix=f"{settings.API_V1_STR}/quality", tags=["Observability"]
     )

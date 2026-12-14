@@ -42,3 +42,50 @@ The affordability normalized against a declared base period ($t_0$), making it e
 - **Nominal vs Real:** All calculations use **nominal** prices and **nominal** income from the exact same period $t$. We do *not* deflate or inflate historical prices using the IPCA, ensuring we measure actual affordability at the time the transaction occurred.
 - **Missing Data:** If the price for *any single item* in the basket is missing for period $t$, the total basket cost cannot be calculated. The entire period $t$ is marked as `partial` and returns `null` for aggregate metrics. We do not substitute with zero or interpolate missing months.
 - **Zero Income:** If income is zero or missing, $B_t$, $A_t$, and $PPI_t$ are mathematically undefined and will return `null`.
+
+## 4. Poder de compra por UF (metodologia 1.0.0, em produção)
+
+Esta é a metodologia usada hoje pelo site (endpoints `/api/v1/meta`,
+`/api/v1/states/{uf}/series`, `/api/v1/states/{uf}/comparison` e
+`/api/v1/ranking`). Dados: `app/data/poderbr_dataset.json`, gerado por
+`scripts/build_dataset.py` a partir de `data/raw/` (ver `data/raw/README.md`).
+
+**Renda ($Y$).** Rendimento médio mensal real domiciliar per capita, a preços
+médios do ano, PNAD Contínua anual (SIDRA 7531, variável 10824, classe Total).
+Cobre Brasil e as 27 UFs, 2012–2025. Status: `source_verified`.
+
+**Preço ($P$).** Não há preço em R$ por UF em fonte pública para as quatro
+proteínas. Usamos índices do IPCA (SIDRA 1419 e 7060, variável 69, dezembro):
+- carne bovina: item 1107.Carnes (majoritariamente cortes bovinos; inclui
+  carne de porco e de carneiro com peso pequeno);
+- carne suína: subitem 1107018.Carne de porco;
+- frango: 1110009.Frango inteiro e 1110010.Frango em pedaços, combinados pela
+  média ponderada com os pesos nacionais de janeiro do ano (variável 66);
+- ovos: 1110044.Ovo de galinha.
+
+Índice de dezembro: $I_{2011}=100$, $I_t = I_{t-1}(1+v_t/100)$. Média anual
+aproximada: $\bar P_t = \sqrt{I_{t-1} I_t}$ (para casar com a renda, que é média
+do ano).
+
+**Geografia dos preços.** Para cada UF e ano, a variação $v_t$ vem de:
+1. a área do IPCA da própria UF (capital ou região metropolitana), se existe
+   naquele ano → `capital_area` (status `normalized`);
+2. senão, a média simples das áreas da mesma grande região disponíveis no ano
+   → `regional_average` (status `estimated`);
+3. senão, o IPCA Brasil → `national`.
+
+UFs sem área no IPCA (sempre estimadas): RO, AM, RR, AP, TO, PI, RN, PB, AL,
+MT, SC. Áreas que entram depois de 2012: Grande Vitória e Campo Grande (2014);
+Rio Branco, São Luís e Aracaju (2018).
+
+**Indicadores** (ano-base $b$, ano de comparação $t$):
+- variação da renda $= Y_t/Y_b$; variação do preço $= \bar P_t/\bar P_b$;
+- poder de compra $= (Y_t/Y_b)/(\bar P_t/\bar P_b)$; variação em % $=(\cdot-1)\times100$;
+- "compraria o mesmo?": quantidade equivalente no ano-base
+  $= q_t \div$ poder de compra (mesma fatia da renda média);
+- com preço digitado pelo usuário ($p_t$): $p_b = p_t \div (\bar P_t/\bar P_b)$,
+  quantidade comprável $= Y/p$. O preço digitado não é guardado.
+
+**Limites.** Índices medem mudança, não nível (não comparam preço entre UFs);
+a capital representa a UF; a renda é média (não mostra faixas); a renda per
+capita inclui quem não tem renda própria.
