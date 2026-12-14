@@ -6,6 +6,15 @@ Refreshes the raw snapshots in data/raw that scripts/build_dataset.py reads:
   ipca/t7060_v69_c<cat>.csv      IPCA tabela 7060, December of each year
   ipca/t1419_t7060_v66_frango_brasil.csv  January chicken weights; the
                                  2012-2019 rows (table 1419, closed) are kept
+  pnadc/t7531_v10824_decis.csv   same table 7531, one row per tenth of the
+                                 population ordered by income (decis)
+  pnadc/t5436_v5933_trimestral.csv  PNAD Contínua trimestral, rendimento real
+                                 habitual de todos os trabalhos (tabela 5436)
+  pnadc/t6371_v8190_trimestral.csv  PNAD Contínua trimestral, horas
+                                 habitualmente trabalhadas por semana (6371)
+  bcb/sgs1619_salario_minimo.csv Banco Central, série SGS 1619 (salário mínimo)
+  worldbank/icp2021.csv          Banco Mundial, ICP 2021 (paridades de poder
+                                 de compra de carnes e de leite, queijo e ovos)
 
 Table 1419 ended in December 2019, so its files never change and are not
 downloaded again.
@@ -38,6 +47,37 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 MANIFEST = RAW / "manifest.json"
 SIDRA = "https://apisidra.ibge.gov.br/values"
+BCB_MIN_WAGE = (
+    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.1619/dados"
+    "?formato=json&dataInicial=01/01/2011"
+)
+WORLD_BANK = "https://api.worldbank.org/v2/sources/90"
+# Countries compared with Brazil (ICP 2021). Picked for being neighbours or
+# common references; a country without data in ICP simply has no rows.
+ICP_COUNTRIES = [
+    "BRA",
+    "ARG",
+    "BOL",
+    "CHL",
+    "COL",
+    "MEX",
+    "PRY",
+    "PER",
+    "URY",
+    "USA",
+    "PRT",
+    "ESP",
+    "ZAF",
+    "IND",
+    "CHN",
+]
+# 9100000 = household final consumption; 1101120 = meat;
+# 1101140 = milk, cheese and eggs
+ICP_SERIES = ["9100000", "1101120", "1101140"]
+ICP_MEASURES = ["PCAP.PP", "PPPGlob"]
+# Table 7531, classification 1019: the ten tenths of the population ordered by
+# household income per person (Até o P10, P10-P20, ..., Maior que o P90).
+DECILES = [str(c) for c in range(49246, 49256)]
 
 IPCA_CATEGORIES = ["7283", "7287", "107617", "107618", "7355"]
 CHICKEN = ["107617", "107618"]
@@ -62,6 +102,20 @@ def http_get(path: str, attempts: int = 4) -> list:
             last = exc
             time.sleep(5 * 2**attempt)
     raise FetchError(f"SIDRA request failed after {attempts} tries: {url}: {last}")
+
+
+def http_get_url(url: str, attempts: int = 4):
+    """GET a JSON document from a full URL (Banco Central, Banco Mundial)."""
+    last: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "poderbr-data"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            last = exc
+            time.sleep(5 * 2**attempt)
+    raise FetchError(f"request failed after {attempts} tries: {url}: {last}")
 
 
 def rows(get: Getter, path: str, variable: str, period_label: str) -> list[dict]:
@@ -116,16 +170,94 @@ def pnadc_income(get: Getter) -> list[dict]:
     return rows(get, path, "10824", "Ano")
 
 
+def pnadc_deciles(get: Getter) -> list[dict]:
+    path = "t/7531/n1/all/n3/all/v/10824/p/all/c1019/" + ",".join(DECILES)
+    found = rows(get, path, "10824", "Ano")
+    if any(r["category"] not in DECILES for r in found):
+        raise FetchError(f"{path}: rows for an unexpected income class")
+    return found
+
+
+def pnadc_quarterly(get: Getter, table: str, variable: str) -> list[dict]:
+    """Quarterly PNAD Contínua, Brasil and UFs, both sexes (c2 = 6794)."""
+    path = f"t/{table}/n1/all/n3/all/v/{variable}/p/all/c2/6794"
+    found = rows(get, path, variable, "Trimestre")
+    if any(r["category"] != "6794" for r in found):
+        raise FetchError(f"{path}: rows for another sex category")
+    return found
+
+
+def minimum_wage(get_url) -> list[dict]:
+    """Salário mínimo nominal em vigor em cada mês (R$), série SGS 1619."""
+    data = get_url(BCB_MIN_WAGE)
+    if not isinstance(data, list) or len(data) < 12:
+        raise FetchError("unexpected answer from Banco Central (SGS 1619)")
+    out = []
+    for item in data:
+        day, month, year = item["data"].split("/")
+        if day != "01" or len(year) != 4:
+            raise FetchError(f"SGS 1619: unexpected date {item['data']}")
+        value = str(item["valor"]).strip()
+        if float(value) <= 0:
+            raise FetchError(f"SGS 1619: invalid value {value}")
+        out.append({"month": f"{year}-{month}", "value": value})
+    return out
+
+
+def icp(get_url) -> list[dict]:
+    """ICP 2021 (Banco Mundial): PPPs and per-capita household spending."""
+    url = (
+        f"{WORLD_BANK}/country/{';'.join(ICP_COUNTRIES)}"
+        f"/series/{';'.join(ICP_SERIES)}"
+        f"/classification/{';'.join(ICP_MEASURES)}"
+        "/time/all?format=json&per_page=5000"
+    )
+    data = get_url(url)
+    if not isinstance(data, dict) or "source" not in data:
+        raise FetchError("unexpected answer from the World Bank API")
+    if int(data.get("pages", 1)) != 1:
+        raise FetchError("World Bank answer has more than one page")
+    source = data["source"]
+    if isinstance(source, list):
+        source = source[0]
+    out = []
+    for item in source.get("data", []):
+        dims = {v["concept"]: v["id"] for v in item["variable"]}
+        value = item.get("value")
+        if value is None:
+            continue
+        year = dims["Time"].removeprefix("YR")
+        if not year.isdigit():
+            raise FetchError(f"ICP: unexpected period {dims['Time']}")
+        float(value)
+        out.append(
+            {
+                "country": dims["Country"],
+                "series": dims["Series"],
+                "measure": dims["Classification"],
+                "year": year,
+                "value": repr(float(value)),
+            }
+        )
+    if not out:
+        raise FetchError("ICP: no values in the answer")
+    return out
+
+
 def read_csv(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
     with path.open(encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
-def to_csv(records: list[dict], fields: list[str]) -> str:
-    ordered = sorted(
-        records,
-        key=lambda r: (int(r["area_code"]), r[fields[1]], r.get("category", "")),
-    )
+def to_csv(records: list[dict], fields: list[str], sort_key=None) -> str:
+    if sort_key is None:
+
+        def sort_key(r):
+            return (int(r["area_code"]), r[fields[1]], r.get("category", ""))
+
+    ordered = sorted(records, key=sort_key)
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
     writer.writeheader()
@@ -150,7 +282,9 @@ def compare(old: list[dict], new: list[dict], key_fields: list[str], name: str):
     return added, revised
 
 
-def plan(get: Getter, raw: Path = RAW) -> tuple[dict[Path, str], list[str], set[str]]:
+def plan(
+    get: Getter, raw: Path = RAW, get_url=None
+) -> tuple[dict[Path, str], list[str], set[str]]:
     """Download everything and return (files to write, change notes, sources).
 
     Nothing is written here, so any failure leaves data/raw untouched.
@@ -159,10 +293,11 @@ def plan(get: Getter, raw: Path = RAW) -> tuple[dict[Path, str], list[str], set[
     notes: list[str] = []
     changed_sources: set[str] = set()
 
-    def stage(path, old, new, keys, fields, source, label):
+    def stage(path, old, new, keys, fields, source, label, sort_key=None):
         added, revised = compare(old, new, keys, label)
-        content = to_csv(new, fields)
-        if path.read_text(encoding="utf-8") != content:
+        content = to_csv(new, fields, sort_key)
+        current = path.read_text(encoding="utf-8") if path.exists() else None
+        if current != content:
             writes[path] = content
             if added or revised:
                 changed_sources.add(source)
@@ -208,6 +343,86 @@ def plan(get: Getter, raw: Path = RAW) -> tuple[dict[Path, str], list[str], set[
         "pnadc_7531",
         "PNAD Contínua 7531",
     )
+
+    path = raw / "pnadc" / "t7531_v10824_decis.csv"
+    deciles = [
+        {
+            "area_code": r["area_code"],
+            "year": r["period"],
+            "category": r["category"],
+            "value": r["value"],
+        }
+        for r in pnadc_deciles(get)
+    ]
+    stage(
+        path,
+        read_csv(path),
+        deciles,
+        ["area_code", "year", "category"],
+        ["area_code", "year", "category", "value"],
+        "pnadc_7531",
+        "PNAD Contínua 7531 (décimos de renda)",
+    )
+
+    for table, variable, label in (
+        ("5436", "5933", "rendimento habitual de todos os trabalhos"),
+        ("6371", "8190", "horas habituais em todos os trabalhos"),
+    ):
+        path = raw / "pnadc" / f"t{table}_v{variable}_trimestral.csv"
+        quarterly = [
+            {"area_code": r["area_code"], "period": r["period"], "value": r["value"]}
+            for r in pnadc_quarterly(get, table, variable)
+        ]
+        stage(
+            path,
+            read_csv(path),
+            quarterly,
+            ["area_code", "period"],
+            ["area_code", "period", "value"],
+            f"pnadc_{table}",
+            f"PNAD Contínua {table} ({label})",
+        )
+
+    if get_url is not None:
+        # Banco Central and Banco Mundial are separate services: if one of them
+        # is down, its file stays as it is and the IBGE update still goes on.
+        try:
+            wage = minimum_wage(get_url)
+        except (FetchError, ValueError, KeyError, TypeError) as exc:
+            wage = None
+            notes.append(f"AVISO: salário mínimo não atualizado ({exc})")
+        try:
+            icp_rows = icp(get_url)
+        except (FetchError, ValueError, KeyError, TypeError) as exc:
+            icp_rows = None
+            notes.append(f"AVISO: Banco Mundial não atualizado ({exc})")
+
+    if get_url is not None and wage is not None:
+        path = raw / "bcb" / "sgs1619_salario_minimo.csv"
+        stage(
+            path,
+            read_csv(path),
+            wage,
+            ["month"],
+            ["month", "value"],
+            "bcb_1619",
+            "Salário mínimo (BCB 1619)",
+            sort_key=lambda r: r["month"],
+        )
+
+    if get_url is not None and icp_rows is not None:
+        path = raw / "worldbank" / "icp2021.csv"
+        fields = ["country", "series", "measure", "year", "value"]
+        stage(
+            path,
+            read_csv(path),
+            icp_rows,
+            fields[:4],
+            fields,
+            "worldbank_icp2021",
+            "Banco Mundial ICP 2021",
+            sort_key=lambda r: tuple(r[f] for f in fields[:4]),
+        )
     return writes, notes, changed_sources
 
 
@@ -217,6 +432,7 @@ def today_brasilia() -> str:
 
 def apply(writes, changed_sources, raw: Path = RAW, today: str | None = None):
     for path, content in writes.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
     if changed_sources:
         manifest_path = raw / "manifest.json"
@@ -230,17 +446,19 @@ def apply(writes, changed_sources, raw: Path = RAW, today: str | None = None):
 
 def main() -> int:
     try:
-        writes, notes, changed = plan(http_get)
-    except (FetchError, ValueError, KeyError) as exc:
+        writes, notes, changed = plan(http_get, get_url=http_get_url)
+    except (FetchError, ValueError, KeyError, TypeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         print("Nothing was written; the current data stays as it is.", file=sys.stderr)
         return 1
     apply(writes, changed)
-    summary = "\n".join(f"- {n}" for n in notes) or "- no new data from IBGE"
+    summary = "\n".join(f"- {n}" for n in notes) or "- no new data"
     print(summary)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
-            fh.write("### IBGE data\n" + summary + "\n")
+            fh.write(
+                "### Dados (IBGE, Banco Central, Banco Mundial)\n" + summary + "\n"
+            )
     return 0
 
 

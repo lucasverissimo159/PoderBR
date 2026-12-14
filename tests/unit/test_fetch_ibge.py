@@ -38,7 +38,32 @@ class FakeSidra:
         self.bad_header = False
 
     def __call__(self, path: str) -> list:
-        if path.startswith("t/7531"):
+        if path.startswith("t/7531") and "/c1019/49243" not in path:
+            src = fetch.read_csv(self.raw / "pnadc" / "t7531_v10824_decis.csv") or [
+                {"area_code": a, "year": y, "category": c, "value": "100"}
+                for a in ("1", "35")
+                for y in ("2024", "2025")
+                for c in fetch.DECILES
+            ]
+            body = [
+                _row(r["area_code"], "10824", r["year"], r["category"], r["value"])
+                for r in src
+            ]
+            label, key = "Ano", "deciles"
+        elif path.startswith(("t/5436", "t/6371")):
+            table, var = path.split("/")[1], path.split("/")[7]
+            src = fetch.read_csv(
+                self.raw / "pnadc" / f"t{table}_v{var}_trimestral.csv"
+            ) or [
+                {"area_code": a, "period": p, "value": "40"}
+                for a in ("1", "35")
+                for p in ("202503", "202504")
+            ]
+            body = [
+                _row(r["area_code"], var, r["period"], "6794", r["value"]) for r in src
+            ]
+            label, key = "Trimestre", f"q{table}"
+        elif path.startswith("t/7531"):
             src = fetch.read_csv(self.raw / "pnadc" / "t7531_v10824_total.csv")
             body = [
                 _row(r["area_code"], "10824", r["year"], "49243", r["value"])
@@ -72,6 +97,38 @@ class FakeSidra:
         return [header] + body
 
 
+class FakeUrl:
+    """Answers the Banco Central and Banco Mundial requests."""
+
+    def __init__(self):
+        self.wage = [
+            {"data": "01/01/2025", "valor": "1518.00"},
+        ] + [{"data": f"01/{m:02d}/2025", "valor": "1518.00"} for m in range(2, 13)]
+        self.icp = [
+            ("BRA", "1101120", "PPPGlob", "YR2021", 3.06),
+            ("BRA", "9100000", "PCAP.PP", "YR2021", 10000.5),
+            ("BRA", "1101120", "PPPGlob", "YR2018", None),
+        ]
+
+    def __call__(self, url: str):
+        if "bcb.gov.br" in url:
+            return list(self.wage)
+        assert "worldbank.org" in url
+        data = [
+            {
+                "variable": [
+                    {"concept": "Country", "id": c},
+                    {"concept": "Series", "id": s},
+                    {"concept": "Classification", "id": m},
+                    {"concept": "Time", "id": y},
+                ],
+                "value": v,
+            }
+            for c, s, m, y, v in self.icp
+        ]
+        return {"page": 1, "pages": 1, "source": [{"id": "90", "data": data}]}
+
+
 @pytest.fixture
 def raw(tmp_path):
     dst = tmp_path / "raw"
@@ -80,11 +137,58 @@ def raw(tmp_path):
 
 
 def test_same_data_writes_nothing(raw):
-    writes, notes, changed = fetch.plan(FakeSidra(raw), raw)
+    # The first run may create files for sources added after the first
+    # snapshot; a second run with the same answers must write nothing.
+    sidra, url = FakeSidra(raw), FakeUrl()
+    writes, _notes, changed = fetch.plan(sidra, raw, get_url=url)
+    fetch.apply(writes, changed, raw, today="2027-01-12")
+    writes, notes, changed = fetch.plan(sidra, raw, get_url=url)
     assert writes == {} and notes == [] and changed == set()
 
 
+def test_new_sources_are_written(raw, tmp_path):
+    for name in ("bcb", "worldbank"):
+        shutil.rmtree(raw / name, ignore_errors=True)
+    writes, _notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=FakeUrl())
+    wage = writes[raw / "bcb" / "sgs1619_salario_minimo.csv"]
+    assert wage.splitlines()[:2] == ["month,value", "2025-01,1518.00"]
+    icp = writes[raw / "worldbank" / "icp2021.csv"]
+    # null values from the World Bank are skipped, years lose the YR prefix
+    assert icp.splitlines() == [
+        "country,series,measure,year,value",
+        "BRA,1101120,PPPGlob,2021,3.06",
+        "BRA,9100000,PCAP.PP,2021,10000.5",
+    ]
+    assert {"bcb_1619", "worldbank_icp2021"} <= changed
+    fetch.apply(writes, changed, raw, today="2027-01-12")
+    assert (raw / "bcb" / "sgs1619_salario_minimo.csv").exists()
+
+
+def test_bad_minimum_wage_is_skipped_with_a_warning(raw):
+    _seed_new_sources(raw)
+    url = FakeUrl()
+    url.wage.append({"data": "15/03/2026", "valor": "1621.00"})
+    writes, notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=url)
+    assert writes == {} and changed == set()
+    assert any("unexpected date" in n for n in notes)
+
+
+def test_wrong_income_class_aborts(raw):
+    sidra = FakeSidra(raw)
+    sidra.extra.append(("deciles", _row("35", "10824", "2025", "49255", "1")))
+    sidra.extra.append(("deciles", _row("35", "10824", "2025", "49258", "1")))
+    with pytest.raises(fetch.FetchError):
+        fetch.plan(sidra, raw)
+
+
+def _seed_new_sources(raw):
+    """Create files for sources that may not have been downloaded yet."""
+    writes, _notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=FakeUrl())
+    fetch.apply(writes, changed, raw, today="2026-12-14")
+
+
 def test_new_december_is_added_and_dated(raw):
+    _seed_new_sources(raw)
     sidra = FakeSidra(raw)
     sidra.extra.append(("ipca7355", _row("3501", "69", "202612", "7355", "3.21")))
     writes, notes, changed = fetch.plan(sidra, raw)
