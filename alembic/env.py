@@ -22,6 +22,13 @@ from app.db.base import Base  # noqa: E402
 
 # fmt: on
 
+# Use DATABASE_URL from the environment when set (e.g. on Render), so the
+# migrations run against the same database the API uses.
+if os.getenv("DATABASE_URL"):
+    config.set_main_option(
+        "sqlalchemy.url", os.environ["DATABASE_URL"].replace("%", "%%")
+    )
+
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata

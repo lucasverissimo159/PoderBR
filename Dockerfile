@@ -1,23 +1,16 @@
-# Stage 1: Build dependencies
-FROM python:3.12-slim-bookworm AS builder
+# Stage 1: Build the React frontend
+FROM node:22-slim AS frontend
 
-# Prevent python from writing pyc files and keep stdout unbuffered
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+WORKDIR /frontend
 
-WORKDIR /build
+COPY app/frontend/package.json app/frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+COPY app/frontend/ ./
+RUN npm run build
 
-COPY pyproject.toml .
-
-# Stage 2: Runtime
+# Stage 2: Runtime (FastAPI serves the API and the built frontend)
 FROM python:3.12-slim-bookworm
-
-# Install curl for healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -27,28 +20,31 @@ RUN groupadd -r poderbr && useradd -r -g poderbr poderbr
 
 WORKDIR /app
 
-# Copy from builder
-COPY pyproject.toml .
-# Normally we would install from wheels, but for simplicity in this MVP we just pip install directly
-# since we have a pure python app mostly. We still use the multi-stage to drop build-essential if it were needed.
-# For production, lock files (like requirements.txt generated from uv or pdm) are strongly recommended.
-RUN pip install --no-cache-dir -e .
+COPY pyproject.toml README.md ./
+COPY app/__init__.py ./app/__init__.py
+# For production, lock files (like requirements.txt generated from uv) are
+# strongly recommended.
+RUN pip install --no-cache-dir .
 
 COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini .
+COPY scripts/ ./scripts/
+COPY --from=frontend /frontend/dist ./app/frontend/dist
 
 # Set permissions
 RUN chown -R poderbr:poderbr /app
 
 USER poderbr
 
-# Expose API port
+# Render sets PORT (default 10000); locally it falls back to 8000.
+ENV PORT=8000
 EXPOSE 8000
 
-# Basic healthcheck
-HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:8000/health || exit 1
+# Basic healthcheck (uses Python, so the image needs no extra packages)
+HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://localhost:{os.environ[\"PORT\"]}/health', timeout=5)" || exit 1
 
-# Run the application
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# Apply migrations, then start the API. --forwarded-allow-ips lets the rate
+# limiter see each visitor's real IP behind the hosting provider's proxy.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

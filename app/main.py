@@ -1,9 +1,12 @@
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
+from starlette.responses import FileResponse
 
 from app.api.routes import affordability, health, quality
 from app.core.config import settings
@@ -59,7 +62,30 @@ def create_app() -> FastAPI:
         quality.router, prefix=f"{settings.API_V1_STR}/quality", tags=["Observability"]
     )
 
+    _mount_frontend(app)
+
     return app
+
+
+def _mount_frontend(app: FastAPI) -> None:
+    """Serve the built React app (if present) from the same origin as the API.
+
+    Registered after the API routers, so /health, /api/* and /docs keep
+    priority. Unknown paths fall back to index.html for client-side routing.
+    """
+    dist = Path(settings.FRONTEND_DIST).resolve()
+    index = dist / "index.html"
+    if not index.is_file():
+        return
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_frontend(full_path: str):
+        if full_path.startswith(settings.API_V1_STR.lstrip("/")):
+            raise HTTPException(status_code=404)
+        candidate = (dist / full_path).resolve()
+        if candidate.is_file() and candidate.is_relative_to(dist):
+            return FileResponse(candidate)
+        return FileResponse(index)
 
 
 app = create_app()

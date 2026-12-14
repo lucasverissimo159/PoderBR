@@ -1,0 +1,27 @@
+# Render Blueprint for PoderBR.
+#
+# One free web service runs the FastAPI API and serves the built React site
+# from the same URL (see Dockerfile). Migrations run when the container starts.
+#
+# Database: SQLite inside the container. On Render's free plan the disk is
+# temporary, so the database is recreated (empty) on every deploy, restart or
+# spin-down. To keep data, create a Render Postgres database, add a Postgres
+# driver (e.g. psycopg) to pyproject.toml and set DATABASE_URL to its
+# connection string. Free Render Postgres databases expire after 30 days.
+services:
+  - type: web
+    name: poderbr
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:///./poderbr.db
+      - key: LOG_LEVEL
+        value: INFO
+      - key: RATE_LIMIT_DEFAULT
+        value: 100/minute
