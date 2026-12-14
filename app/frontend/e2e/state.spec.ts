@@ -1,5 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
+// The site picks English for browsers set to English; these tests read the
+// Portuguese text first, so run them with a Brazilian browser.
+test.use({ locale: "pt-BR" });
+
 const P = ["beef", "pork", "chicken", "eggs"];
 const meta = {
   methodology_version: "1.0.0",
