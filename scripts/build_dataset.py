@@ -3,7 +3,7 @@
 Input (committed snapshots, see data/raw/README.md):
   data/raw/pnadc/t7531_v10824_total.csv   PNAD Contínua anual, tabela 7531
   data/raw/ipca/t1419_v69_c*.csv          IPCA 2012-2019, variação acumulada no ano
-  data/raw/ipca/t7060_v69_c*.csv          IPCA 2020-2025, variação acumulada no ano
+  data/raw/ipca/t7060_v69_c*.csv          IPCA desde 2020, variação acumulada no ano
   data/raw/ipca/t1419_t7060_v66_frango_brasil.csv  pesos de janeiro (frango)
 
 Output: app/data/poderbr_dataset.json (deterministic; rerun gives same bytes).
@@ -23,8 +23,10 @@ RAW = ROOT / "data" / "raw"
 OUT = ROOT / "app" / "data" / "poderbr_dataset.json"
 
 METHODOLOGY_VERSION = "1.0.0"
-FIRST_YEAR, LAST_YEAR = 2012, 2025
-YEARS = list(range(FIRST_YEAR, LAST_YEAR + 1))
+FIRST_YEAR = 2012
+# The last year is not fixed: it is the latest year with every input published
+# (see available_years), so the automatic update adds new years by itself.
+MANIFEST = RAW / "manifest.json"
 
 # UF code, sigla, nome, grande região, área do IPCA (código SIDRA) ou None
 STATES = [
@@ -176,12 +178,36 @@ def choose_variation(protein, own_area, region, year, ipca, weights):
     return v, "national", ["1"]
 
 
-def build_price_series(own_area, region, ipca, weights):
+def available_years(ipca, weights, income) -> list[int]:
+    """Consecutive years from FIRST_YEAR that have every input the method needs.
+
+    A year enters only when IBGE has published: December IPCA for Brazil in all
+    five subitems, the January chicken weights and PNAD income for Brazil and
+    all 27 UFs. IPCA for December comes out in January; annual PNAD income
+    comes out mid-year, so a new year shows up once both exist.
+    """
+    geos = ["1"] + [str(code) for code, *_ in STATES]
+    categories = {c for p in PROTEINS.values() for c in p["categories"]}
+    years = []
+    year = FIRST_YEAR
+    while (
+        all(ipca.get((c, "1", year)) is not None for c in categories)
+        and all((c, year) in weights for c in ("107617", "107618"))
+        and all((g, year) in income for g in geos)
+    ):
+        years.append(year)
+        year += 1
+    if len(years) < 2:
+        raise ValueError("not enough complete years to build the dataset")
+    return years
+
+
+def build_price_series(own_area, region, ipca, weights, years):
     series = {}
     for protein in PROTEINS:
         dec_index = 100.0  # dezembro de 2011 = 100
         rows = {}
-        for year in YEARS:
+        for year in years:
             if own_area == "1":
                 v = protein_variation(protein, "1", year, ipca, weights)
                 method, used = "national", ["1"]
@@ -207,10 +233,15 @@ def build() -> dict:
     ipca = load_ipca_variations()
     weights = load_chicken_weights()
     income = load_income()
+    years = available_years(ipca, weights, income)
+    last = years[-1]
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    pnadc_date = manifest["retrieved_at"]["pnadc_7531"]
+    ipca_date = manifest["retrieved_at"]["ipca_7060"]
 
     def income_series(code: str) -> dict[str, float]:
         out = {}
-        for year in YEARS:
+        for year in years:
             if (code, year) not in income:
                 raise ValueError(f"missing income for {code} {year}")
             out[str(year)] = income[(code, year)]
@@ -224,7 +255,7 @@ def build() -> dict:
             "region": None,
             "ipca_area": {"code": "1", "name": "Brasil"},
             "income": income_series("1"),
-            "prices": build_price_series("1", None, ipca, weights),
+            "prices": build_price_series("1", None, ipca, weights, years),
         }
     ]
     for code, uf, name, region, area in STATES:
@@ -238,13 +269,13 @@ def build() -> dict:
                     {"code": area, "name": IPCA_AREAS[area][0]} if area else None
                 ),
                 "income": income_series(str(code)),
-                "prices": build_price_series(area, region, ipca, weights),
+                "prices": build_price_series(area, region, ipca, weights, years),
             }
         )
 
     return {
         "methodology_version": METHODOLOGY_VERSION,
-        "years": YEARS,
+        "years": years,
         "price_base": "dezembro de 2011 = 100",
         "ipca_areas": {c: {"name": n, "region": r} for c, (n, r) in IPCA_AREAS.items()},
         "proteins": {
@@ -260,9 +291,9 @@ def build() -> dict:
                 "capita, a preços médios do ano (R$)",
                 "classification": "1019 = 49243 (Total)",
                 "geography": "Brasil e 27 UFs",
-                "period": "2012–2025, anual",
+                "period": f"{FIRST_YEAR}–{last}, anual",
                 "url": "https://sidra.ibge.gov.br/tabela/7531",
-                "retrieved_at": "2026-12-14",
+                "retrieved_at": pnadc_date,
             },
             {
                 "id": "ipca_1419",
@@ -272,7 +303,7 @@ def build() -> dict:
                 "geography": "Brasil e áreas de pesquisa do IPCA",
                 "period": "2012–2019",
                 "url": "https://sidra.ibge.gov.br/tabela/1419",
-                "retrieved_at": "2026-12-14",
+                "retrieved_at": manifest["retrieved_at"]["ipca_1419"],
             },
             {
                 "id": "ipca_7060",
@@ -282,9 +313,9 @@ def build() -> dict:
                 "66 — Peso mensal (%), janeiro, para combinar os dois subitens "
                 "de frango",
                 "geography": "Brasil e áreas de pesquisa do IPCA",
-                "period": "2020–2025",
+                "period": f"2020–{last}",
                 "url": "https://sidra.ibge.gov.br/tabela/7060",
-                "retrieved_at": "2026-12-14",
+                "retrieved_at": ipca_date,
             },
         ],
         "states": states,

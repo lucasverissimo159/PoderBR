@@ -18,7 +18,7 @@ comparação entre dois anos quaisquer; ranking dos estados; e a calculadora
 Contínua anual, tabela 7531; IPCA, tabelas 1419 e 7060). Metodologia em
 `docs/METHODOLOGY.md` (seção 4) e na página Metodologia do site.
 
-Atualizar os dados: `python scripts/build_dataset.py` (ver `data/raw/README.md`).
+Os dados se atualizam sozinhos todo dia 12 pelo workflow `Atualizar dados do IBGE` (ver `data/raw/README.md`). Para rodar à mão: `python scripts/fetch_ibge.py && python scripts/build_dataset.py`.
 
 ## Core Principles
 

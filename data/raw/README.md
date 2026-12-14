@@ -1,7 +1,7 @@
 # Snapshots brutos (IBGE / SIDRA)
 
 Estes arquivos são cópias dos valores publicados pelo IBGE na API do SIDRA,
-obtidas em 2026-12-14. Eles alimentam `scripts/build_dataset.py`, que gera
+obtidas pela primeira vez em 2026-12-14 e atualizadas automaticamente. Eles alimentam `scripts/build_dataset.py`, que gera
 `app/data/poderbr_dataset.json` (o arquivo que a API carrega).
 
 | Arquivo | Origem | Conteúdo |
@@ -20,8 +20,20 @@ ex. 3501 = São Paulo; N6 = município, ex. 5300108 = Brasília). `...` signific
 que a área ainda não fazia parte do IPCA naquele ano (o IBGE usa esse símbolo
 para "não disponível"). Nada foi preenchido à mão.
 
-Para atualizar com um novo ano: baixe as mesmas consultas incluindo o novo
-período, troque os CSVs, acrescente o ano em `YEARS` no script e rode
-`python scripts/build_dataset.py`. O teste
-`test_dataset_build_is_reproducible` garante que o JSON versionado corresponde
-aos CSVs.
+## Atualização automática
+
+O workflow `.github/workflows/update-data.yml` roda todo dia 12 (e pode ser
+rodado à mão na aba Actions). Ele executa `scripts/fetch_ibge.py`, que baixa de
+novo a tabela 7531 e a tabela 7060 do IPCA (a 1419 terminou em 2019 e não muda),
+refaz o JSON com `scripts/build_dataset.py`, roda os testes e só faz commit no
+`main` se algum valor mudou. O commit dispara o deploy do Render.
+
+O coletor não grava nada se uma consulta falhar, vier num formato inesperado
+ou se alguma observação que já existia sumir. `manifest.json` guarda a data em
+que cada fonte mudou pela última vez. Um ano novo entra no site quando o IBGE
+publica tudo o que o método precisa para ele: o IPCA de dezembro (sai em
+janeiro) e a renda anual da PNAD (sai no meio do ano seguinte).
+
+Para rodar localmente: `python scripts/fetch_ibge.py && python scripts/build_dataset.py`.
+O teste `test_dataset_build_is_reproducible` garante que o JSON versionado
+corresponde aos CSVs.

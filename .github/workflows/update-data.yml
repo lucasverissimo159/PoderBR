@@ -1,0 +1,79 @@
+name: Atualizar dados do IBGE
+
+# Baixa do IBGE (SIDRA) a renda da PNAD Contínua e o IPCA, refaz o dataset,
+# roda os testes e, só se os dados mudaram, faz commit no main. O commit
+# dispara o deploy automático do Render.
+#
+# Se o download ou os testes falharem, nada é gravado e o site continua com os
+# dados anteriores; a execução aparece com erro na aba Actions.
+
+on:
+  schedule:
+    # Dia 12 de cada mês, 9h de Brasília. O IPCA de dezembro sai por volta do
+    # dia 10 de janeiro; a renda anual da PNAD sai no meio do ano.
+    - cron: "0 12 12 * *"
+  workflow_dispatch:
+  # Mudanças no próprio coletor rodam um teste completo, sem gravar nada.
+  push:
+    paths:
+      - "scripts/fetch_ibge.py"
+      - "scripts/build_dataset.py"
+      - ".github/workflows/update-data.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Baixar dados do IBGE
+        run: python scripts/fetch_ibge.py
+
+      - name: Refazer o dataset
+        run: python scripts/build_dataset.py
+
+      - name: Testes
+        run: pytest
+
+      - name: Mostrar o que mudou
+        run: git status --short data app/data
+
+      - name: Commit no main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+        run: |
+          if git diff --quiet -- data app/data; then
+            echo "Sem dados novos do IBGE; nada para enviar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/raw app/data/poderbr_dataset.json
+          git commit -m "data: atualização automática dos dados do IBGE"
+          git push origin HEAD:main
+
+      # Repositórios públicos têm o agendamento desligado pelo GitHub depois de
+      # 60 dias sem atividade; reativar a cada execução evita isso.
+      - name: Manter o agendamento ativo
+        if: github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update-data.yml/enable"

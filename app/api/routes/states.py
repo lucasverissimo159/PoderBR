@@ -5,8 +5,8 @@ from app.services.states import StateDataset, get_dataset
 
 router = APIRouter()
 
-DEFAULT_BASE = 2012
-DEFAULT_TARGET = 2025
+# None means "first year" (base) or "latest year" (target) of the dataset, so the
+# defaults follow the data when the automatic update adds a new year.
 
 
 @router.get("/meta")
@@ -21,11 +21,11 @@ def get_meta(request: Request, ds: StateDataset = Depends(get_dataset)):
 def get_state_series(
     request: Request,
     uf: str,
-    base_year: int = Query(DEFAULT_BASE),
+    base_year: int | None = Query(None),
     ds: StateDataset = Depends(get_dataset),
 ):
     """Yearly income, protein price index and purchasing power (base year = 100)."""
-    return ds.series(uf, base_year)
+    return ds.series(uf, base_year or ds.years[0])
 
 
 @router.get("/states/{uf}/comparison")
@@ -33,12 +33,14 @@ def get_state_series(
 def get_state_comparison(
     request: Request,
     uf: str,
-    base_year: int = Query(DEFAULT_BASE),
-    target_year: int = Query(DEFAULT_TARGET),
+    base_year: int | None = Query(None),
+    target_year: int | None = Query(None),
     ds: StateDataset = Depends(get_dataset),
 ):
     """Change in purchasing power for each protein between two years."""
-    return ds.state_comparison(uf, base_year, target_year)
+    return ds.state_comparison(
+        uf, base_year or ds.years[0], target_year or ds.years[-1]
+    )
 
 
 @router.get("/ranking")
@@ -46,11 +48,13 @@ def get_state_comparison(
 def get_ranking(
     request: Request,
     protein: str = Query("beef"),
-    base_year: int = Query(DEFAULT_BASE),
-    target_year: int = Query(DEFAULT_TARGET),
+    base_year: int | None = Query(None),
+    target_year: int | None = Query(None),
     ds: StateDataset = Depends(get_dataset),
 ):
     """All 27 states ranked by change in purchasing power for one protein."""
+    base_year = base_year or ds.years[0]
+    target_year = target_year or ds.years[-1]
     return {
         "protein": protein,
         "base_year": base_year,

@@ -4,7 +4,7 @@ import { PageTitle, SectionTitle, Text } from "@/components/ui/Typography";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 
-// Year each IPCA area enters the 2012-2025 series (areas added in 2014 and 2018).
+// Year each IPCA area enters the series (areas added in 2014 and 2018).
 const AREA_START: Record<string, number> = {
   "3201": 2014,
   "5002704": 2014,
@@ -53,7 +53,12 @@ export default function MethodologyPage() {
       </section>
       <section>
         <SectionTitle>{t("method.incomeTitle")}</SectionTitle>
-        <Text>{t("method.income")}</Text>
+        <Text>
+          {t("method.income", {
+            first: m.years[0],
+            last: m.years[m.years.length - 1],
+          })}
+        </Text>
       </section>
       <section>
         <SectionTitle>{t("method.pricesTitle")}</SectionTitle>

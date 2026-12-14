@@ -83,7 +83,7 @@ const pt = {
     "Compraria o mesmo? Quantidade no ano-base = Quantidade no ano de comparação ÷ Poder de compra",
   "method.incomeTitle": "Renda",
   "method.income":
-    "Rendimento médio mensal domiciliar per capita (todas as fontes), a preços médios de cada ano, da PNAD Contínua anual do IBGE (tabela 7531). Cobre os 27 estados de 2012 a 2025.",
+    "Rendimento médio mensal domiciliar per capita (todas as fontes), a preços médios de cada ano, da PNAD Contínua anual do IBGE (tabela 7531). Cobre os 27 estados de {first} a {last}.",
   "method.pricesTitle": "Preços",
   "method.prices":
     "IPCA do IBGE (tabelas 1419 e 7060), variação acumulada em cada ano. Carne bovina usa o item Carnes (quase todo de cortes bovinos, com uma pequena parte de carne de porco e de carneiro). Carne suína usa o subitem Carne de porco. Frango combina Frango inteiro e Frango em pedaços pelos pesos nacionais de janeiro. Ovos usa Ovo de galinha. O preço médio de cada ano é aproximado pela média geométrica dos índices de dezembro do ano anterior e do ano.",
@@ -196,7 +196,7 @@ const en: Record<MessageKey, string> = {
     "Could you buy the same? Base-year amount = Comparison-year amount ÷ Purchasing power",
   "method.incomeTitle": "Income",
   "method.income":
-    "Average monthly household per capita income (all sources), at each year's average prices, from IBGE's annual PNAD Contínua (table 7531). Covers all 27 states from 2012 to 2025.",
+    "Average monthly household per capita income (all sources), at each year's average prices, from IBGE's annual PNAD Contínua (table 7531). Covers all 27 states from {first} to {last}.",
   "method.pricesTitle": "Prices",
   "method.prices":
     "IBGE's IPCA consumer price index (tables 1419 and 7060), change accumulated over each year. Beef uses the Meats item (mostly beef cuts, with a small share of pork and mutton). Pork uses the Pork subitem. Chicken combines Whole chicken and Chicken parts using January national weights. Eggs uses Chicken eggs. Each year's average price is approximated by the geometric mean of the December indices of the previous year and of the year.",
