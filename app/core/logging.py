@@ -16,7 +16,7 @@ def setup_logging():
 
     logHandler = logging.StreamHandler(sys.stdout)
     formatter = jsonlogger.JsonFormatter(
-        '%(asctime)s %(levelname)s %(name)s %(message)s'
+        "%(asctime)s %(levelname)s %(name)s %(message)s"
     )
     logHandler.setFormatter(formatter)
     logger.addHandler(logHandler)
