@@ -98,17 +98,33 @@ class FakeSidra:
 
 
 class FakeUrl:
-    """Answers the Banco Central and Banco Mundial requests."""
+    """Answers the Banco Central and Banco Mundial requests.
 
-    def __init__(self):
+    Like FakeSidra, it repeats what is already on disk when the files exist,
+    so "same data" really means the same data.
+    """
+
+    def __init__(self, raw: Path | None = None):
+        wage = fetch.read_csv(raw / "bcb" / "sgs1619_salario_minimo.csv") if raw else []
         self.wage = [
-            {"data": "01/01/2025", "valor": "1518.00"},
-        ] + [{"data": f"01/{m:02d}/2025", "valor": "1518.00"} for m in range(2, 13)]
+            {"data": f"01/{r['month'][5:]}/{r['month'][:4]}", "valor": r["value"]}
+            for r in wage
+        ] or [{"data": f"01/{m:02d}/2025", "valor": "1518.00"} for m in range(1, 13)]
+        icp = fetch.read_csv(raw / "worldbank" / "icp2021.csv") if raw else []
         self.icp = [
+            (
+                r["country"],
+                r["series"],
+                r["measure"],
+                "YR" + r["year"],
+                float(r["value"]),
+            )
+            for r in icp
+        ] or [
             ("BRA", "1101120", "PPPGlob", "YR2021", 3.06),
             ("BRA", "9100000", "PCAP.PP", "YR2021", 10000.5),
-            ("BRA", "1101120", "PPPGlob", "YR2018", None),
         ]
+        self.icp.append(("BRA", "1101120", "PPPGlob", "YR2018", None))
 
     def __call__(self, url: str):
         if "bcb.gov.br" in url:
@@ -139,7 +155,7 @@ def raw(tmp_path):
 def test_same_data_writes_nothing(raw):
     # The first run may create files for sources added after the first
     # snapshot; a second run with the same answers must write nothing.
-    sidra, url = FakeSidra(raw), FakeUrl()
+    sidra, url = FakeSidra(raw), FakeUrl(raw)
     writes, _notes, changed = fetch.plan(sidra, raw, get_url=url)
     fetch.apply(writes, changed, raw, today="2027-01-12")
     writes, notes, changed = fetch.plan(sidra, raw, get_url=url)
@@ -166,7 +182,7 @@ def test_new_sources_are_written(raw, tmp_path):
 
 def test_bad_minimum_wage_is_skipped_with_a_warning(raw):
     _seed_new_sources(raw)
-    url = FakeUrl()
+    url = FakeUrl(raw)
     url.wage.append({"data": "15/03/2026", "valor": "1621.00"})
     writes, notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=url)
     assert writes == {} and changed == set()
@@ -183,7 +199,7 @@ def test_wrong_income_class_aborts(raw):
 
 def _seed_new_sources(raw):
     """Create files for sources that may not have been downloaded yet."""
-    writes, _notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=FakeUrl())
+    writes, _notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=FakeUrl(raw))
     fetch.apply(writes, changed, raw, today="2026-12-14")
 
 
