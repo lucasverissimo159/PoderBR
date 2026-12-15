@@ -125,3 +125,101 @@ export function useRanking(protein: Protein, base: number, target: number) {
       }),
   });
 }
+
+export interface DecileRow {
+  decile: number;
+  income_base: number;
+  income_target: number;
+  income_change_pct: number;
+  pp_change_pct: Record<Protein, number>;
+}
+
+export interface DecilesResponse {
+  uf: string;
+  name: string;
+  base_year: number;
+  target_year: number;
+  price_change_pct: Record<Protein, number>;
+  deciles: DecileRow[];
+}
+
+export interface MinimumWageRow {
+  year: number;
+  minimum_wage: number;
+  income: number;
+  wage_pp_index: Record<Protein, number>;
+  income_pp_index: Record<Protein, number>;
+}
+
+export interface MinimumWageResponse {
+  uf: string;
+  name: string;
+  base_year: number;
+  latest: { month: string; value: number };
+  rows: MinimumWageRow[];
+}
+
+export interface ProteinContent {
+  grams_per_unit: number;
+  unit: string;
+  food: string;
+  estimated: boolean;
+}
+
+export interface TodayResponse {
+  uf: string;
+  name: string;
+  work_period: string;
+  work: { earnings: number; weekly_hours: number; hourly: number };
+  minimum_wage: { month: string; value: number };
+  protein_content: Record<Protein, ProteinContent>;
+}
+
+export interface CountryRow {
+  code: string;
+  name_pt: string;
+  name_en: string;
+  meat: number | null;
+  dairy_eggs: number | null;
+}
+
+export interface CountriesResponse {
+  status: "estimated";
+  years: number[];
+  by_year: Record<string, CountryRow[]>;
+}
+
+export function useDeciles(uf: string, base: number, target: number) {
+  return useQuery({
+    queryKey: ["deciles", uf, base, target],
+    queryFn: () =>
+      apiClient.fetch<DecilesResponse>(`/api/v1/states/${uf}/deciles`, {
+        params: { base_year: base, target_year: target },
+      }),
+  });
+}
+
+export function useMinimumWage(uf: string, base: number) {
+  return useQuery({
+    queryKey: ["minimum-wage", uf, base],
+    queryFn: () =>
+      apiClient.fetch<MinimumWageResponse>(`/api/v1/states/${uf}/minimum-wage`, {
+        params: { base_year: base },
+      }),
+  });
+}
+
+export function useToday(uf: string) {
+  return useQuery({
+    queryKey: ["today", uf],
+    queryFn: () => apiClient.fetch<TodayResponse>(`/api/v1/states/${uf}/today`),
+  });
+}
+
+export function useCountries() {
+  return useQuery({
+    queryKey: ["countries"],
+    queryFn: () => apiClient.fetch<CountriesResponse>("/api/v1/countries"),
+    staleTime: Infinity,
+  });
+}

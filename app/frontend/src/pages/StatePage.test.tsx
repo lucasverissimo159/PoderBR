@@ -56,13 +56,62 @@ const series = {
   })),
 };
 
+const pp = (v: number) => ({ beef: v, pork: v, chicken: v, eggs: v });
+
+const today = {
+  uf: "SP",
+  name: "São Paulo",
+  work_period: "202603",
+  // 3000 / (40 × 52/12) = R$ 17,31 per hour
+  work: { earnings: 3000, weekly_hours: 40, hourly: 3000 / (40 * (52 / 12)) },
+  minimum_wage: { month: "2026-12", value: 1600 },
+  protein_content: {
+    beef: { grams_per_unit: 200, unit: "kg", food: "beef", estimated: false },
+    pork: { grams_per_unit: 200, unit: "kg", food: "pork", estimated: false },
+    chicken: { grams_per_unit: 160, unit: "kg", food: "chicken", estimated: false },
+    eggs: { grams_per_unit: 75, unit: "dozen", food: "eggs", estimated: true },
+  },
+};
+
+const deciles = {
+  uf: "SP",
+  name: "São Paulo",
+  base_year: 2012,
+  target_year: 2025,
+  price_change_pct: pp(20),
+  deciles: Array.from({ length: 10 }, (_, i) => ({
+    decile: i + 1,
+    income_base: 100 * (i + 1),
+    income_target: 110 * (i + 1),
+    income_change_pct: 10,
+    pp_change_pct: pp(i === 0 ? -20 : -5),
+  })),
+};
+
+const minimumWage = {
+  uf: "SP",
+  name: "São Paulo",
+  base_year: 2012,
+  latest: { month: "2026-12", value: 1600 },
+  rows: [
+    { year: 2012, minimum_wage: 622, income: 1000, wage_pp_index: pp(100), income_pp_index: pp(100) },
+    { year: 2025, minimum_wage: 1518, income: 1500, wage_pp_index: pp(130), income_pp_index: pp(110) },
+  ],
+};
+
 function mockFetch() {
   global.fetch = vi.fn((url: string) => {
     const body = url.includes("/meta")
       ? meta
       : url.includes("/series")
         ? series
-        : comparison;
+        : url.includes("/today")
+          ? today
+          : url.includes("/deciles")
+            ? deciles
+            : url.includes("/minimum-wage")
+              ? minimumWage
+              : comparison;
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
   }) as unknown as typeof fetch;
 }
@@ -103,5 +152,30 @@ describe("StatePage", () => {
     );
     expect(screen.getByTestId("card-beef")).toHaveTextContent("buys 10.0% less");
     expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("uses the typed price for minutes of work, minimum wage and protein", async () => {
+    renderApp();
+    expect(await screen.findByTestId("today")).toHaveTextContent("3º trimestre de 2026");
+    fireEvent.change(screen.getByLabelText("Preço de Carne bovina em R$/kg"), {
+      target: { value: "40" },
+    });
+    fireEvent.change(screen.getByLabelText("Preço de Frango em R$/kg"), {
+      target: { value: "16" },
+    });
+    // 40 / 17,31 × 60 = 138,7 min -> 2 h 19 min; 1600 / 40 = 40 kg; 40 / 200 g × 100 = R$ 20,00
+    expect(screen.getByTestId("minutes-beef")).toHaveTextContent("2 h 19 min");
+    expect(screen.getByTestId("wage-beef")).toHaveTextContent("40 kg");
+    expect(screen.getByTestId("protein-beef")).toHaveTextContent("R$ 20,00");
+    // chicken: 16 / 160 × 100 = R$ 10,00 per 100 g protein -> cheapest
+    expect(screen.getByTestId("protein-chicken")).toHaveTextContent("R$ 10,00");
+    expect(screen.getByText("mais barata").closest("tr")).toHaveTextContent("Frango");
+    expect(localStorage.getItem("poderbr.pricesToday")).toContain("40");
+  });
+
+  it("compares the poorest and the richest tenth", async () => {
+    renderApp();
+    expect(await screen.findByTestId("deciles-summary")).toHaveTextContent("Os mais pobres perderam mais.");
+    expect(await screen.findByTestId("wage-summary")).toHaveTextContent("+30,0%");
   });
 });

@@ -19,12 +19,18 @@ export function MainLayout() {
               <span className="hidden md:inline text-sm text-text-secondary ml-3">{t("app.tagline")}</span>
             </Link>
             <div className="flex items-center gap-2">
-              <nav aria-label="Main" className="flex gap-1 sm:gap-3">
+              <nav aria-label="Main" className="flex flex-wrap gap-1 sm:gap-3">
                 <NavLink to="/" end className={navClass}>
                   {t("nav.state")}
                 </NavLink>
                 <NavLink to="/compare" className={navClass}>
                   {t("nav.compare")}
+                </NavLink>
+                <NavLink to="/map" className={navClass}>
+                  {t("nav.map")}
+                </NavLink>
+                <NavLink to="/countries" className={navClass}>
+                  {t("nav.countries")}
                 </NavLink>
                 <NavLink to="/methodology" className={navClass}>
                   {t("nav.methodology")}

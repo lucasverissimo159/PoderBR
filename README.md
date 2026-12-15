@@ -14,9 +14,13 @@ We start with the proteins domain (beef, pork, chicken, eggs) and will evolve to
 Para cada um dos 27 estados (e o Brasil), de 2012 a 2025: se a renda média per
 capita passou a comprar mais ou menos carne bovina, carne suína, frango e ovos;
 comparação entre dois anos quaisquer; ranking dos estados; e a calculadora
-"compraria o mesmo?". Interface em português e inglês. Fontes: IBGE (PNAD
-Contínua anual, tabela 7531; IPCA, tabelas 1419 e 7060). Metodologia em
-`docs/METHODOLOGY.md` (seção 4) e na página Metodologia do site.
+"compraria o mesmo?". Também: minutos de trabalho e kg por salário mínimo
+com o preço que a pessoa digita, poder de compra por faixa de renda, salário
+mínimo ano a ano, custo da proteína, mapa dos estados e uma comparação
+estimada com outros países. Interface em português e inglês. Fontes: IBGE
+(PNAD Contínua, tabelas 7531, 5436 e 6371; IPCA, tabelas 1419 e 7060), Banco
+Central (SGS 1619), Banco Mundial (ICP 2021) e Tabela TACO. Metodologia em
+`docs/METHODOLOGY.md` (seções 4 e 5) e na página Metodologia do site.
 
 Os dados se atualizam sozinhos todo dia 12 pelo workflow `Atualizar dados do IBGE` (ver `data/raw/README.md`). Para rodar à mão: `python scripts/fetch_ibge.py && python scripts/build_dataset.py`.
 

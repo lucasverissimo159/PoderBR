@@ -52,6 +52,17 @@ export default function MethodologyPage() {
         </ul>
       </section>
       <section>
+        <SectionTitle>{t("method.newTitle")}</SectionTitle>
+        <ul className="list-disc pl-6 space-y-1 text-text-secondary">
+          <li>{t("method.newMinutes")}</li>
+          <li>{t("method.newDeciles")}</li>
+          <li>{t("method.newWage")}</li>
+          <li>{t("method.newProtein")}</li>
+          <li>{t("method.newPrices")}</li>
+          <li>{t("method.newCountries")}</li>
+        </ul>
+      </section>
+      <section>
         <SectionTitle>{t("method.incomeTitle")}</SectionTitle>
         <Text>
           {t("method.income", {

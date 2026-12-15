@@ -1,4 +1,4 @@
-"""Purchasing power of proteins by Brazilian state (methodology 1.0.0).
+"""Purchasing power of proteins by Brazilian state (methodology 1.1.0).
 
 All numbers come from the versioned dataset in app/data/poderbr_dataset.json,
 built by scripts/build_dataset.py from IBGE snapshots in data/raw/.
@@ -9,6 +9,13 @@ Definitions (see docs/METHODOLOGY.md, section "Poder de compra por UF"):
     pp_ratio      = income_ratio / price_ratio
     pp_change_pct = (pp_ratio - 1) * 100
     base_equivalent_factor = 1 / pp_ratio  (kg no ano-base por kg no ano-alvo)
+
+Methodology 1.1.0 adds (same price indices, other incomes):
+    deciles: the same pp_ratio with the income of each tenth of the population
+    minimum wage: the same pp_ratio with the yearly average minimum wage
+    minutes of work per unit = price / hourly earnings * 60
+    hourly earnings = monthly earnings / (weekly hours * 52 / 12)
+    grams of protein per real = protein grams per unit / price
 """
 
 from __future__ import annotations
@@ -197,6 +204,96 @@ class StateDataset:
             )
         out.sort(key=lambda r: r["pp_change_pct"], reverse=True)
         return out
+
+    def deciles(self, uf: str, base: int, target: int) -> dict:
+        """Purchasing power change for each tenth of the population by income.
+
+        Prices are the same for every tenth (IPCA has no index by income), so
+        differences between tenths come only from their incomes.
+        """
+        self._check_years(base, target)
+        s = self.state(uf)
+        price_ratios = {
+            p: self.comparison(uf, p, base, target).price_ratio for p in PROTEINS
+        }
+        rows = []
+        for d in range(1, 11):
+            inc = s["income_deciles"][str(d)]
+            ib, it = inc[str(base)], inc[str(target)]
+            ir = it / ib
+            rows.append(
+                {
+                    "decile": d,
+                    "income_base": ib,
+                    "income_target": it,
+                    "income_change_pct": round((ir - 1) * 100, 2),
+                    "pp_change_pct": {
+                        p: round((ir / pr - 1) * 100, 2)
+                        for p, pr in price_ratios.items()
+                    },
+                }
+            )
+        return {
+            "uf": s["uf"],
+            "name": s["name"],
+            "base_year": base,
+            "target_year": target,
+            "price_change_pct": {
+                p: round((pr - 1) * 100, 2) for p, pr in price_ratios.items()
+            },
+            "deciles": rows,
+        }
+
+    def minimum_wage(self, uf: str, base: int) -> dict:
+        """Yearly purchasing power of the minimum wage vs. average income."""
+        self._check_years(base)
+        s = self.state(uf)
+        wage = self.data["minimum_wage"]["annual_average"]
+        rows = []
+        for y in self.years:
+            row = {
+                "year": y,
+                "minimum_wage": wage[str(y)],
+                "income": s["income"][str(y)],
+                "wage_pp_index": {},
+                "income_pp_index": {},
+            }
+            for p in PROTEINS:
+                prices = s["prices"][p]
+                pb, pt = prices[str(base)]["avg_index"], prices[str(y)]["avg_index"]
+                _ir, _pr, wage_pp = compare(wage[str(base)], wage[str(y)], pb, pt)
+                _ir, _pr, inc_pp = compare(
+                    s["income"][str(base)], s["income"][str(y)], pb, pt
+                )
+                row["wage_pp_index"][p] = round(wage_pp * 100, 2)
+                row["income_pp_index"][p] = round(inc_pp * 100, 2)
+            rows.append(row)
+        return {
+            "uf": s["uf"],
+            "name": s["name"],
+            "base_year": base,
+            "latest": self.data["minimum_wage"]["latest"],
+            "rows": rows,
+        }
+
+    def today(self, uf: str) -> dict:
+        """Inputs for the indicators that use prices typed by the visitor."""
+        s = self.state(uf)
+        return {
+            "uf": s["uf"],
+            "name": s["name"],
+            "work_period": self.data["work_period"],
+            "work": s["work"],
+            "minimum_wage": self.data["minimum_wage"]["latest"],
+            "protein_content": self.data["protein_content"],
+        }
+
+    def countries(self) -> dict:
+        return {
+            "status": "estimated",
+            "years": sorted(int(y) for y in self.data["countries"]),
+            "by_year": self.data["countries"],
+        }
 
     def meta(self) -> dict:
         d = self.data

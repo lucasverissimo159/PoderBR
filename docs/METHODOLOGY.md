@@ -89,3 +89,48 @@ Rio Branco, São Luís e Aracaju (2018).
 **Limites.** Índices medem mudança, não nível (não comparam preço entre UFs);
 a capital representa a UF; a renda é média (não mostra faixas); a renda per
 capita inclui quem não tem renda própria.
+
+## 5. Indicadores novos (metodologia 1.1.0)
+
+Endpoints: `/api/v1/states/{uf}/deciles`, `/api/v1/states/{uf}/minimum-wage`,
+`/api/v1/states/{uf}/today` e `/api/v1/countries`. Os dados brutos ficam em
+`data/raw/` e entram na atualização automática do dia 12.
+
+**Minutos de trabalho por kg.** $h = R / (H \times 52/12)$, onde $R$ é o
+rendimento médio mensal real habitual de todos os trabalhos (SIDRA 5436,
+variável 5933) e $H$ as horas habituais semanais (SIDRA 6371, variável 8190),
+no trimestre mais recente com os dois dados para todas as UFs. Como a 5436 é
+real a preços do último trimestre, para esse trimestre ela é igual ao valor
+nominal. Minutos $= p / h \times 60$.
+
+**Preço em reais.** Não há preço oficial em R$/kg por UF para frango, porco e
+ovos (DIEESE e Conab publicam só carne bovina, e não para todas as UFs). Para
+não inventar valores, os indicadores em reais (minutos, kg por salário mínimo
+hoje, proteína por real) usam o preço digitado pelo usuário, guardado só no
+navegador (`localStorage`).
+
+**Por faixa de renda.** Mesma fórmula do poder de compra, trocando a renda
+média pela renda per capita média de cada décimo (SIDRA 7531, variável 10824,
+classes 49246–49255). Todas as faixas usam o mesmo índice de preço da UF
+(o IPCA não separa preço por faixa).
+
+**Salário mínimo.** Banco Central, SGS 1619 (mensal). Média anual dos 12 meses.
+Poder de compra $= (S_t/S_b)/(\bar P_t/\bar P_b)$, base 100 no ano-base, ao
+lado do mesmo índice para a renda média. "Com um salário mínimo" usa o último
+mês publicado.
+
+**Proteína por real.** Custo de 100 g de proteína $= p / g \times 100$, com $g$
+em gramas por unidade, da Tabela TACO (2ª ed., NEPA/Unicamp), alimento cru:
+acém 20,8 g/100 g (208 g/kg), pernil suíno 20,1 g (201 g/kg), frango inteiro
+com pele 16,4 g (164 g/kg, sem descontar ossos), ovo 13,0 g/100 g. A dúzia de
+ovos é **estimada**: 12 × 53 g (meio da faixa "grande", Portaria MAPA/SDA
+1.179/2024) × 0,9 (sem casca, estimativa nossa) = 74,4 g de proteína.
+
+**Outros países (estimativa).** Banco Mundial, ICP 2021 (fonte 90), anos 2017
+e 2021. Índice do grupo $= C \times PPP_{geral} / PPP_{grupo}$, com $C$ o
+consumo das famílias per capita em PPC (série 9100000, PCAP.PP) e os PPPs do
+consumo total (9100000) e do grupo: carnes (1101120) ou leite, queijo e ovos
+(1101140). Normalizado com Brasil = 100 em cada ano. Limites: só dois anos,
+grupos inteiros (não separa boi, porco, frango e ovo), e serve para comparar
+países no mesmo ano, não anos entre si. Não usamos FAO: os preços ao
+consumidor da FAO são índices por país, sem comparação de nível entre países.

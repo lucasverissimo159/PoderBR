@@ -45,3 +45,26 @@ def test_ranking_and_errors():
     bad = client.get("/api/v1/ranking", params={"protein": "fish"})
     assert bad.status_code == 400
     assert client.get("/api/v1/states/SP/series?base_year=1990").status_code == 400
+
+
+def test_new_indicator_endpoints():
+    r = client.get("/api/v1/states/rj/deciles", params={"base_year": 2015})
+    assert r.status_code == 200
+    assert len(r.json()["deciles"]) == 10
+
+    r = client.get("/api/v1/states/RJ/minimum-wage")
+    assert r.status_code == 200
+    assert r.json()["rows"][0]["wage_pp_index"]["eggs"] == 100
+
+    r = client.get("/api/v1/states/AM/today")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["work"]["hourly"] > 0 and body["minimum_wage"]["value"] > 0
+
+    r = client.get("/api/v1/countries")
+    assert r.status_code == 200 and r.json()["status"] == "estimated"
+
+    assert client.get("/api/v1/states/XX/deciles").status_code == 404
+    assert (
+        client.get("/api/v1/states/SP/minimum-wage", params={"base_year": 1990})
+    ).status_code in (400, 422)

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "app" / "data" / "poderbr_dataset.json"
 
-METHODOLOGY_VERSION = "1.0.0"
+METHODOLOGY_VERSION = "1.1.0"
 FIRST_YEAR = 2012
 # The last year is not fixed: it is the latest year with every input published
 # (see available_years), so the automatic update adds new years by itself.
@@ -132,6 +132,181 @@ def load_income() -> dict[tuple[str, int], float]:
     return data
 
 
+DECILES = {str(49246 + i): i + 1 for i in range(10)}  # tabela 7531, c1019
+WEEKS_PER_MONTH = 52 / 12
+
+# Proteína por kg (ou por dúzia, para ovos), da TACO 2ª ed. (NEPA/Unicamp, 2006),
+# parte comestível crua. Ovos: dúzia de ovos "grandes" (48 a 57,99 g por
+# unidade, Portaria MAPA/SDA 1.179/2024) pelo meio da faixa, 53 g, menos 10% de
+# casca (estimativa nossa); 12 x 53 x 0,9 = 572,4 g comestíveis.
+PROTEIN_CONTENT = {
+    "beef": {
+        "grams_per_unit": 208.0,
+        "unit": "kg",
+        "food": "Carne, bovina, acém, sem gordura, cru (TACO 282): 20,8 g/100 g",
+        "estimated": False,
+    },
+    "pork": {
+        "grams_per_unit": 201.0,
+        "unit": "kg",
+        "food": "Porco, pernil, cru (TACO 384): 20,1 g/100 g",
+        "estimated": False,
+    },
+    "chicken": {
+        "grams_per_unit": 164.0,
+        "unit": "kg",
+        "food": "Frango, inteiro, com pele, cru (TACO 352): 16,4 g/100 g; o peso "
+        "dos ossos não é descontado",
+        "estimated": False,
+    },
+    "eggs": {
+        "grams_per_unit": round(12 * 53 * 0.9 * 13.0 / 100, 1),
+        "unit": "dúzia",
+        "food": "Ovo, de galinha, inteiro, cru (TACO 426): 13,0 g/100 g; dúzia de "
+        "ovos grandes estimada em 572 g sem casca",
+        "estimated": True,
+    },
+}
+
+# ICP 2021 (Banco Mundial). Measures are PPP-based so countries can be compared
+# in the same year; years are not compared with each other.
+ICP_GROUPS = {"meat": "1101120", "dairy_eggs": "1101140"}
+ICP_HOUSEHOLD = "9100000"
+COUNTRY_NAMES = {
+    "BRA": ("Brasil", "Brazil"),
+    "ARG": ("Argentina", "Argentina"),
+    "BOL": ("Bolívia", "Bolivia"),
+    "CHL": ("Chile", "Chile"),
+    "COL": ("Colômbia", "Colombia"),
+    "MEX": ("México", "Mexico"),
+    "PRY": ("Paraguai", "Paraguay"),
+    "PER": ("Peru", "Peru"),
+    "URY": ("Uruguai", "Uruguay"),
+    "USA": ("Estados Unidos", "United States"),
+    "PRT": ("Portugal", "Portugal"),
+    "ESP": ("Espanha", "Spain"),
+    "ZAF": ("África do Sul", "South Africa"),
+    "IND": ("Índia", "India"),
+    "CHN": ("China", "China"),
+}
+
+
+def load_deciles() -> dict[tuple[str, int, int], float]:
+    """(area_code, year, decile 1..10) -> renda domiciliar per capita (R$)."""
+    data: dict[tuple[str, int, int], float] = {}
+    path = RAW / "pnadc" / "t7531_v10824_decis.csv"
+    with path.open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            value = _num(row["value"])
+            if value is not None:
+                data[(row["area_code"], int(row["year"]), DECILES[row["category"]])] = (
+                    value
+                )
+    return data
+
+
+def load_quarterly(name: str) -> dict[tuple[str, str], float]:
+    data: dict[tuple[str, str], float] = {}
+    with (RAW / "pnadc" / name).open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            value = _num(row["value"])
+            if value is not None:
+                data[(row["area_code"], row["period"])] = value
+    return data
+
+
+def load_minimum_wage() -> dict[str, float]:
+    with (RAW / "bcb" / "sgs1619_salario_minimo.csv").open(encoding="utf-8") as fh:
+        return {row["month"]: float(row["value"]) for row in csv.DictReader(fh)}
+
+
+def minimum_wage_block(wage: dict[str, float], years: list[int]) -> dict:
+    """Annual average of the monthly minimum wage, and the latest month."""
+    annual = {}
+    for year in years:
+        months = [wage.get(f"{year}-{m:02d}") for m in range(1, 13)]
+        if any(v is None for v in months):
+            raise ValueError(f"minimum wage missing for some month of {year}")
+        annual[str(year)] = round(sum(months) / 12, 2)
+    latest = max(wage)
+    return {
+        "annual_average": annual,
+        "latest": {"month": latest, "value": wage[latest]},
+    }
+
+
+def work_block(earnings, hours, geos: list[str]) -> dict:
+    """Latest quarter with earnings and hours for every geography.
+
+    Table 5436 is real income at prices of the latest published quarter, so in
+    that quarter it equals the nominal income; that is why only the latest
+    quarter is used (to pair with today's prices).
+    """
+    periods = sorted({p for (_a, p) in earnings} & {p for (_a, p) in hours})
+    for period in reversed(periods):
+        if all((g, period) in earnings and (g, period) in hours for g in geos):
+            break
+    else:
+        raise ValueError("no quarter with PNAD earnings and hours for every UF")
+    out = {}
+    for g in geos:
+        e, h = earnings[(g, period)], hours[(g, period)]
+        out[g] = {
+            "earnings": e,
+            "weekly_hours": h,
+            "hourly": round(e / (h * WEEKS_PER_MONTH), 4),
+        }
+    return {"period": period, "by_area": out}
+
+
+def load_icp() -> dict[tuple[str, str, str, int], float]:
+    data = {}
+    with (RAW / "worldbank" / "icp2021.csv").open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            key = (row["country"], row["series"], row["measure"], int(row["year"]))
+            data[key] = float(row["value"])
+    return data
+
+
+def countries_block(icp) -> dict:
+    """How much meat (and milk/cheese/eggs) average household spending buys.
+
+    volume = household spending per person (PPP US$) x PPP(households) / PPP(group)
+    i.e. spending per person in local currency divided by the group's PPP. The
+    result is an index with Brazil = 100 in the same year.
+    """
+    years = sorted(
+        {k[3] for k in icp if k[2] == "PPPGlob" and k[1] in ICP_GROUPS.values()}
+    )
+    out_years = {}
+    for year in years:
+        rows = []
+        for code, (name_pt, name_en) in COUNTRY_NAMES.items():
+            pcap = icp.get((code, ICP_HOUSEHOLD, "PCAP.PP", year))
+            ppp_h = icp.get((code, ICP_HOUSEHOLD, "PPPGlob", year))
+            if pcap is None or ppp_h is None:
+                continue
+            values = {}
+            for group, series in ICP_GROUPS.items():
+                ppp_g = icp.get((code, series, "PPPGlob", year))
+                values[group] = pcap * ppp_h / ppp_g if ppp_g else None
+            rows.append(
+                {"code": code, "name_pt": name_pt, "name_en": name_en, **values}
+            )
+        brazil = next((r for r in rows if r["code"] == "BRA"), None)
+        if brazil is None or any(brazil[g] is None for g in ICP_GROUPS):
+            continue
+        reference = {g: brazil[g] for g in ICP_GROUPS}
+        for r in rows:
+            for g in ICP_GROUPS:
+                r[g] = None if r[g] is None else round(r[g] / reference[g] * 100, 1)
+        rows.sort(key=lambda r: (r["meat"] is None, -(r["meat"] or 0)))
+        out_years[str(year)] = rows
+    if not out_years:
+        raise ValueError("no ICP year with data for Brazil")
+    return out_years
+
+
 def protein_variation(
     protein: str,
     area: str,
@@ -233,7 +408,12 @@ def build() -> dict:
     ipca = load_ipca_variations()
     weights = load_chicken_weights()
     income = load_income()
+    deciles = load_deciles()
+    earnings = load_quarterly("t5436_v5933_trimestral.csv")
+    hours = load_quarterly("t6371_v8190_trimestral.csv")
     years = available_years(ipca, weights, income)
+    geos = ["1"] + [str(code) for code, *_ in STATES]
+    work = work_block(earnings, hours, geos)
     last = years[-1]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     pnadc_date = manifest["retrieved_at"]["pnadc_7531"]
@@ -247,6 +427,17 @@ def build() -> dict:
             out[str(year)] = income[(code, year)]
         return out
 
+    def decile_series(code: str) -> dict[str, dict[str, float]]:
+        out = {}
+        for d in range(1, 11):
+            row = {}
+            for year in years:
+                if (code, year, d) not in deciles:
+                    raise ValueError(f"missing income tenth {d} for {code} {year}")
+                row[str(year)] = deciles[(code, year, d)]
+            out[str(d)] = row
+        return out
+
     states = [
         {
             "uf": "BR",
@@ -255,6 +446,8 @@ def build() -> dict:
             "region": None,
             "ipca_area": {"code": "1", "name": "Brasil"},
             "income": income_series("1"),
+            "income_deciles": decile_series("1"),
+            "work": work["by_area"]["1"],
             "prices": build_price_series("1", None, ipca, weights, years),
         }
     ]
@@ -269,6 +462,8 @@ def build() -> dict:
                     {"code": area, "name": IPCA_AREAS[area][0]} if area else None
                 ),
                 "income": income_series(str(code)),
+                "income_deciles": decile_series(str(code)),
+                "work": work["by_area"][str(code)],
                 "prices": build_price_series(area, region, ipca, weights, years),
             }
         )
@@ -277,6 +472,10 @@ def build() -> dict:
         "methodology_version": METHODOLOGY_VERSION,
         "years": years,
         "price_base": "dezembro de 2011 = 100",
+        "work_period": work["period"],
+        "minimum_wage": minimum_wage_block(load_minimum_wage(), years),
+        "protein_content": PROTEIN_CONTENT,
+        "countries": countries_block(load_icp()),
         "ipca_areas": {c: {"name": n, "region": r} for c, (n, r) in IPCA_AREAS.items()},
         "proteins": {
             p: {"ipca_categories": v["categories"], "ipca_label": v["label"]}
@@ -316,6 +515,65 @@ def build() -> dict:
                 "period": f"2020–{last}",
                 "url": "https://sidra.ibge.gov.br/tabela/7060",
                 "retrieved_at": ipca_date,
+            },
+            {
+                "id": "pnadc_7531_decis",
+                "provider": "IBGE",
+                "dataset": "PNAD Contínua anual — Tabela 7531, por décimos",
+                "variable": "10824 — mesma renda, para cada décimo da população "
+                "ordenada pela renda domiciliar per capita",
+                "classification": "1019 = 49246 a 49255",
+                "geography": "Brasil e 27 UFs",
+                "period": f"{FIRST_YEAR}–{last}, anual",
+                "url": "https://sidra.ibge.gov.br/tabela/7531",
+                "retrieved_at": pnadc_date,
+            },
+            {
+                "id": "pnadc_5436_6371",
+                "provider": "IBGE",
+                "dataset": "PNAD Contínua trimestral — Tabelas 5436 e 6371",
+                "variable": "5933 — Rendimento médio mensal real habitual de todos "
+                "os trabalhos; 8190 — Média de horas habitualmente trabalhadas por "
+                "semana em todos os trabalhos",
+                "classification": "Sexo = Total",
+                "geography": "Brasil e 27 UFs",
+                "period": f"trimestre {work['period'][4:]}/{work['period'][:4]}",
+                "url": "https://sidra.ibge.gov.br/tabela/5436",
+                "retrieved_at": manifest["retrieved_at"]["pnadc_5436"],
+            },
+            {
+                "id": "bcb_1619",
+                "provider": "Banco Central do Brasil",
+                "dataset": "SGS — série 1619",
+                "variable": "Salário mínimo nominal (R$), média dos 12 meses de "
+                "cada ano",
+                "geography": "Brasil",
+                "period": f"{FIRST_YEAR}–{last}",
+                "url": "https://www3.bcb.gov.br/sgspub/",
+                "retrieved_at": manifest["retrieved_at"]["bcb_1619"],
+            },
+            {
+                "id": "worldbank_icp2021",
+                "provider": "Banco Mundial",
+                "dataset": "International Comparison Program (ICP) 2021",
+                "variable": "PPPs de carnes (1101120), de leite, queijo e ovos "
+                "(1101140) e do consumo das famílias (9100000); gasto per capita "
+                "das famílias em dólares PPP",
+                "geography": f"{len(COUNTRY_NAMES)} países",
+                "period": "2017 e 2021",
+                "url": "https://www.worldbank.org/en/programs/icp",
+                "retrieved_at": manifest["retrieved_at"]["worldbank_icp2021"],
+            },
+            {
+                "id": "taco",
+                "provider": "NEPA/Unicamp",
+                "dataset": "TACO — Tabela Brasileira de Composição de Alimentos, "
+                "2ª edição (2006)",
+                "variable": "Proteína (g por 100 g, cru)",
+                "geography": "Brasil",
+                "period": "2006",
+                "url": "https://www.nepa.unicamp.br/taco/",
+                "retrieved_at": "2026-12-14",
             },
         ],
         "states": states,

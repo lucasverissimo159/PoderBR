@@ -9,6 +9,9 @@ import { ProteinCard } from "@/components/state/ProteinCard";
 import { PPChart } from "@/components/state/PPChart";
 import { Calculator } from "@/components/state/Calculator";
 import { useYearParams } from "@/components/state/YearControls";
+import { TodaySection } from "@/components/state/TodaySection";
+import { DecilesSection } from "@/components/state/DecilesSection";
+import { MinimumWageSection } from "@/components/state/MinimumWageSection";
 
 export default function StatePage() {
   const { t, locale } = useI18n();
@@ -82,6 +85,9 @@ export default function StatePage() {
 
       {series.data && <PPChart series={series.data} />}
       {comparison.data && <Calculator key={`${uf}-${base}-${target}`} data={comparison.data} />}
+      {comparison.data && <TodaySection uf={current.uf} />}
+      {comparison.data && <DecilesSection uf={current.uf} base={base} target={target} />}
+      {comparison.data && <MinimumWageSection uf={current.uf} base={base} target={target} />}
     </div>
   );
 }

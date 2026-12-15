@@ -59,3 +59,41 @@ export function formatBRL(value: number, locale: string, digits = 0): string {
 export function formatNumber(value: number, locale: string, digits = 1): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
 }
+
+/** Weeks in an average month (52 weeks / 12 months), as in the PNAD hours. */
+export const WEEKS_PER_MONTH = 52 / 12;
+
+/** Hourly earnings from monthly earnings and usual weekly hours. */
+export function hourlyEarnings(monthly: number, weeklyHours: number): number {
+  if (!(monthly > 0) || !(weeklyHours > 0)) throw new Error("invalid earnings or hours");
+  return monthly / (weeklyHours * WEEKS_PER_MONTH);
+}
+
+/** Minutes of work needed to pay for one unit (kg or dozen) at the given price. */
+export function minutesOfWork(price: number, hourly: number): number {
+  if (!(price > 0) || !(hourly > 0)) throw new Error("invalid price or hourly earnings");
+  return (price / hourly) * 60;
+}
+
+/** How many units (kg or dozens) a monthly amount buys. */
+export function unitsFor(amount: number, price: number): number {
+  if (!(amount > 0) || !(price > 0)) throw new Error("invalid amount or price");
+  return amount / price;
+}
+
+/** Cost of 100 g of protein, given the price of one unit and its protein grams. */
+export function costPer100gProtein(price: number, gramsPerUnit: number): number {
+  if (!(price > 0) || !(gramsPerUnit > 0)) throw new Error("invalid price or protein");
+  return (price / gramsPerUnit) * 100;
+}
+
+/** The protein with the lowest cost per gram among those with a price. */
+export function cheapest(costs: Partial<Record<Protein, number>>): Protein | null {
+  let best: Protein | null = null;
+  for (const p of PROTEINS) {
+    const c = costs[p];
+    if (c === undefined || !(c > 0)) continue;
+    if (best === null || c < (costs[best] as number)) best = p;
+  }
+  return best;
+}
