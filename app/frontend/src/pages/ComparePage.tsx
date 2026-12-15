@@ -75,7 +75,7 @@ export default function ComparePage() {
             </thead>
             <tbody>
               {br && (
-                <tr className="bg-slate-50 border-b border-border font-medium">
+                <tr className="bg-slate-50 dark:bg-slate-800 border-b border-border font-medium">
                   <td className="py-2 px-3">—</td>
                   <td className="py-2 px-3">{t("compare.brazil")}</td>
                   <td className="py-2 px-3">{formatPct(br.income_change_pct, locale)}</td>
@@ -106,10 +106,10 @@ export default function ComparePage() {
                     <td className="py-2 px-3">{formatPct(r.price_change_pct, locale)}</td>
                     <td className="py-2 px-3">
                       <div className="flex items-center gap-2">
-                        <span className={`w-16 text-right font-semibold ${positive ? "text-emerald-700" : "text-red-700"}`}>
+                        <span className={`w-16 text-right font-semibold ${positive ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
                           {formatPct(r.pp_change_pct, locale)}
                         </span>
-                        <div className="flex-1 h-2 rounded bg-slate-100" aria-hidden="true">
+                        <div className="flex-1 h-2 rounded bg-slate-100 dark:bg-slate-700" aria-hidden="true">
                           <div
                             className={`h-2 rounded ${positive ? "bg-emerald-500" : "bg-red-500"}`}
                             style={{ width }}

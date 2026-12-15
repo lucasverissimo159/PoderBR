@@ -84,7 +84,7 @@ export default function MapPage() {
                 {t("map.legendRose")}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-4 h-4 rounded border-2 border-dashed border-amber-700" aria-hidden="true" />
+                <span className="inline-block w-4 h-4 rounded border-2 border-dashed border-amber-700 dark:border-amber-400" aria-hidden="true" />
                 {t("map.legendEstimated")}
               </span>
             </div>

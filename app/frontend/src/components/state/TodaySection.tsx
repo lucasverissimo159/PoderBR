@@ -78,7 +78,7 @@ export function TodaySection({ uf }: { uf: string }) {
                   <td className="py-2 pr-4 font-medium">
                     {t(`protein.${p}`)}
                     {best === p && (
-                      <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 border border-emerald-200">
+                      <span className="ml-2 rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
                         {t("today.cheapest")}
                       </span>
                     )}

@@ -12,10 +12,11 @@ import {
 import type { StateSeries } from "@/api/states";
 import { useI18n } from "@/i18n/useI18n";
 import { PROTEINS, formatBRL, formatNumber } from "@/lib/calc";
-import { PROTEIN_COLORS } from "./colors";
+import { useTheme } from "@/theme/useTheme";
 
 export function PPChart({ series }: { series: StateSeries }) {
   const { t, locale } = useI18n();
+  const { palette } = useTheme();
   const data = series.rows.map((r) => ({
     year: r.year,
     income: r.income_index,
@@ -31,11 +32,13 @@ export function PPChart({ series }: { series: StateSeries }) {
       <div className="h-80" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-            <XAxis dataKey="year" tick={{ fontSize: 12, fill: "#475569" }} />
-            <YAxis tick={{ fontSize: 12, fill: "#475569" }} width={48} domain={["auto", "auto"]} />
-            <ReferenceLine y={100} stroke="#94a3b8" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={palette.grid} />
+            <XAxis dataKey="year" tick={{ fontSize: 12, fill: palette.tick }} />
+            <YAxis tick={{ fontSize: 12, fill: palette.tick }} width={48} domain={["auto", "auto"]} />
+            <ReferenceLine y={100} stroke={palette.reference} />
             <Tooltip
+              contentStyle={palette.tooltip}
+              labelStyle={{ color: palette.tooltip.color }}
               formatter={(value, name) => [
                 formatNumber(Number(value), locale, 1),
                 name === "income" ? t("chart.incomeLine") : t(`protein.${name as "beef"}`),
@@ -51,7 +54,7 @@ export function PPChart({ series }: { series: StateSeries }) {
                 key={p}
                 type="monotone"
                 dataKey={p}
-                stroke={PROTEIN_COLORS[p]}
+                stroke={palette.proteins[p]}
                 strokeWidth={2}
                 dot={false}
               />
@@ -59,7 +62,7 @@ export function PPChart({ series }: { series: StateSeries }) {
             <Line
               type="monotone"
               dataKey="income"
-              stroke="#64748b"
+              stroke={palette.incomeLine}
               strokeDasharray="5 4"
               strokeWidth={1.5}
               dot={false}

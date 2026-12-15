@@ -17,7 +17,7 @@ export function ErrorState({ title = "Something went wrong", message = "We encou
       {onRetry && (
         <button
           onClick={onRetry}
-          className="px-4 py-2 bg-error text-white rounded-md font-medium focus-ring hover:bg-error/90 transition-colors"
+          className="px-4 py-2 bg-error text-white dark:bg-red-700 rounded-md font-medium focus-ring hover:bg-error/90 dark:hover:bg-red-800 transition-colors"
         >
           {retryLabel}
         </button>

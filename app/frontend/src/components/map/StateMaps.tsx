@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { BrazilMap, RankingRow } from "@/api/states";
 import { formatPct } from "@/lib/calc";
+import { useTheme } from "@/theme/useTheme";
 import { TILES, tileColor, tileTextColor } from "./tiles";
 
 interface MapProps {
@@ -10,8 +11,6 @@ interface MapProps {
   locale: string;
   ariaLabel: string;
 }
-
-const ESTIMATED_STROKE = "#b45309";
 
 // Small states get a smaller label so it stays inside (or close to) the shape.
 const SMALL = new Set(["DF", "SE", "AL", "PB", "RN", "ES", "RJ", "PE"]);
@@ -26,6 +25,7 @@ function href(uf: string, base: number, target: number) {
 
 /** Real outline of the 27 UFs (IBGE), colored by the change in purchasing power. */
 export function OutlineMap({ map, rows, base, target, locale, ariaLabel }: MapProps & { map: BrazilMap }) {
+  const { palette } = useTheme();
   const maxAbs = scale(rows);
   const byUf = Object.fromEntries(rows.map((r) => [r.uf, r]));
   const [x0, y0, w, h] = map.view_box;
@@ -50,7 +50,7 @@ export function OutlineMap({ map, rows, base, target, locale, ariaLabel }: MapPr
             <path
               d={shape.d}
               fill={tileColor(value, maxAbs)}
-              stroke="#ffffff"
+              stroke={palette.mapOutline}
               strokeWidth={1.2}
               strokeLinejoin="round"
               fillRule="evenodd"
@@ -66,7 +66,7 @@ export function OutlineMap({ map, rows, base, target, locale, ariaLabel }: MapPr
             key={`est-${uf}`}
             d={shape.d}
             fill="none"
-            stroke={ESTIMATED_STROKE}
+            stroke={palette.estimatedStroke}
             strokeWidth={1.6}
             strokeDasharray="5 4"
             pointerEvents="none"
@@ -86,6 +86,10 @@ export function OutlineMap({ map, rows, base, target, locale, ariaLabel }: MapPr
             fontSize={SMALL.has(uf) ? 11 : 16}
             fontWeight="700"
             fill={tileTextColor(value, maxAbs)}
+            stroke={tileColor(value, maxAbs)}
+            strokeWidth={3}
+            strokeLinejoin="round"
+            paintOrder="stroke"
             pointerEvents="none"
             aria-hidden="true"
           >
@@ -104,6 +108,7 @@ const ROWS = Math.max(...Object.values(TILES).map(([, r]) => r)) + 1;
 
 /** Fallback when the outline can't be loaded: one equal square per state. */
 export function TileMap({ rows, base, target, locale, ariaLabel }: MapProps) {
+  const { palette } = useTheme();
   const maxAbs = scale(rows);
   const byUf = Object.fromEntries(rows.map((r) => [r.uf, r]));
   return (
@@ -134,7 +139,7 @@ export function TileMap({ rows, base, target, locale, ariaLabel }: MapProps) {
               height={SIZE}
               rx={8}
               fill={tileColor(value, maxAbs)}
-              stroke={estimated ? ESTIMATED_STROKE : "#cbd5e1"}
+              stroke={estimated ? palette.estimatedStroke : palette.mapTileStroke}
               strokeDasharray={estimated ? "4 3" : undefined}
               strokeWidth={1.5}
             />

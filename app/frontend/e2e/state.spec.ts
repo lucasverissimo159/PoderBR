@@ -165,3 +165,16 @@ test("countries page says it is an estimate", async ({ page }) => {
   await page.goto("/countries");
   await expect(page.getByTestId("countries-warning")).toContainText("estimativa");
 });
+
+test("theme follows the system and remembers the switch", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await mockApi(page);
+  await page.goto("/map");
+  const html = page.locator("html");
+  await expect(html).toHaveClass(/dark/);
+  await page.getByTestId("theme-toggle").click();
+  await expect(html).not.toHaveClass(/dark/);
+  await page.reload();
+  await expect(html).not.toHaveClass(/dark/);
+  await expect(page.getByTestId("theme-toggle")).toHaveText("Escuro");
+});

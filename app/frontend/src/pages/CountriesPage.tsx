@@ -45,7 +45,7 @@ export default function CountriesPage() {
         <Text>{t("countries.intro")}</Text>
       </div>
       <div
-        className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-1"
+        className="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-100 space-y-1"
         data-testid="countries-warning"
       >
         <p className="font-semibold">{t("countries.warnTitle")}</p>
@@ -83,15 +83,15 @@ export default function CountriesPage() {
               return (
                 <tr
                   key={r.code}
-                  className={`border-b border-border/60 ${isBrazil ? "bg-slate-50 font-semibold" : ""}`}
+                  className={`border-b border-border/60 ${isBrazil ? "bg-slate-50 dark:bg-slate-800 font-semibold" : ""}`}
                 >
                   <td className="py-2 px-3">{lang === "pt" ? r.name_pt : r.name_en}</td>
                   <td className="py-2 px-3">
                     <div className="flex items-center gap-2">
                       <span className="w-14 text-right tabular-nums">{formatNumber(value, locale, 0)}</span>
-                      <div className="flex-1 h-2 rounded bg-slate-100" aria-hidden="true">
+                      <div className="flex-1 h-2 rounded bg-slate-100 dark:bg-slate-700" aria-hidden="true">
                         <div
-                          className={`h-2 rounded ${isBrazil ? "bg-primary" : "bg-slate-400"}`}
+                          className={`h-2 rounded ${isBrazil ? "bg-primary" : "bg-slate-400 dark:bg-slate-500"}`}
                           style={{ width: `${(value / max) * 100}%` }}
                         />
                       </div>

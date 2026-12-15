@@ -6,6 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PoderBR — poder de compra de proteínas por estado</title>
     <meta name="description" content="Veja, estado por estado, se a renda média passou a comprar mais ou menos carne bovina, carne suína, frango e ovos desde 2012. Dados do IBGE." />
+    <script>
+      // Apply the saved theme (or the system one) before the page paints, to avoid a flash.
+      try {
+        var saved = localStorage.getItem("poderbr.theme");
+        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) {
+          document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = "dark";
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

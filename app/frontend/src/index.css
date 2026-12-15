@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark theme: the `dark` class on <html> (set by ThemeProvider and index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-primary: #1d4ed8; /* blue-700 */
   --color-primary-focus: #1e3a8a; /* blue-900 */
@@ -13,6 +16,20 @@
   --color-error-bg: #fef2f2; /* red-50 */
 }
 
+/* Dark theme overrides the same tokens, so every bg-surface / text-text-* follows. */
+.dark {
+  --color-primary: #60a5fa;
+  --color-primary-focus: #93c5fd;
+  --color-surface: #0f172a;
+  --color-background: #020617;
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+  --color-border: #334155;
+  --color-error: #f87171;
+  --color-error-bg: #450a0a;
+  color-scheme: dark;
+}
+
 @layer base {
   body {
     @apply bg-background text-text-primary antialiased;
@@ -21,7 +38,7 @@
 
 @layer utilities {
   .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
   }
 }
 
@@ -39,6 +56,6 @@
 }
 .map-state:focus-visible path,
 .map-state:focus-visible rect {
-  stroke: #0f172a;
+  stroke: var(--color-text-primary);
   stroke-width: 3;
 }

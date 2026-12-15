@@ -106,7 +106,7 @@ export default function MethodologyPage() {
                           )}
                         </>
                       ) : (
-                        <span className="text-amber-800">
+                        <span className="text-amber-800 dark:text-amber-200">
                           {t("method.regional", { region: regionName(s.region) })}
                         </span>
                       )}

@@ -5,6 +5,10 @@ const pt = {
   "nav.state": "Por estado",
   "nav.compare": "Comparar estados",
   "nav.methodology": "Metodologia",
+  "theme.dark": "Escuro",
+  "theme.light": "Claro",
+  "theme.toDarkAria": "Mudar para o tema escuro",
+  "theme.toLightAria": "Mudar para o tema claro",
   "lang.switch": "English",
   "lang.switchAria": "Mudar o idioma para inglês",
   "footer.text":
@@ -181,6 +185,10 @@ const en: Record<MessageKey, string> = {
   "nav.state": "By state",
   "nav.compare": "Compare states",
   "nav.methodology": "Methodology",
+  "theme.dark": "Dark",
+  "theme.light": "Light",
+  "theme.toDarkAria": "Switch to dark theme",
+  "theme.toLightAria": "Switch to light theme",
   "lang.switch": "Português",
   "lang.switchAria": "Switch language to Portuguese",
   "footer.text":

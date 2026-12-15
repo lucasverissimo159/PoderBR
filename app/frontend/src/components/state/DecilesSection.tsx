@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useDeciles } from "@/api/states";
 import { useI18n } from "@/i18n/useI18n";
+import { useTheme } from "@/theme/useTheme";
 import { PROTEINS, type Protein, formatBRL, formatPct } from "@/lib/calc";
 import { Select } from "@/components/ui/Select";
 
 export function DecilesSection({ uf, base, target }: { uf: string; base: number; target: number }) {
   const { t, locale } = useI18n();
+  const { palette } = useTheme();
   const [protein, setProtein] = useState<Protein>("beef");
   const q = useDeciles(uf, base, target);
   if (!q.data || base === target) return null;
@@ -43,21 +45,24 @@ export function DecilesSection({ uf, base, target }: { uf: string; base: number;
       <div className="h-64" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={palette.grid} />
             <XAxis
               dataKey="decile"
-              tick={{ fontSize: 12, fill: "#475569" }}
+              tick={{ fontSize: 12, fill: palette.tick }}
               tickFormatter={(d) => t("deciles.tick", { d })}
             />
-            <YAxis tick={{ fontSize: 12, fill: "#475569" }} width={48} />
-            <ReferenceLine y={0} stroke="#94a3b8" />
+            <YAxis tick={{ fontSize: 12, fill: palette.tick }} width={48} />
+            <ReferenceLine y={0} stroke={palette.reference} />
             <Tooltip
+              contentStyle={palette.tooltip}
+              labelStyle={{ color: palette.tooltip.color }}
+              cursor={{ fill: palette.grid, opacity: 0.4 }}
               formatter={(value) => [formatPct(Number(value), locale), t("compare.pp")]}
               labelFormatter={(d) => t("deciles.label", { d: String(d) })}
             />
             <Bar dataKey="value">
               {data.map((r) => (
-                <Cell key={r.decile} fill={r.value >= 0 ? "#10b981" : "#ef4444"} />
+                <Cell key={r.decile} fill={r.value >= 0 ? palette.positive : palette.negative} />
               ))}
             </Bar>
           </BarChart>

@@ -14,10 +14,11 @@ import { useMinimumWage } from "@/api/states";
 import { useI18n } from "@/i18n/useI18n";
 import { PROTEINS, type Protein, formatBRL, formatNumber, formatPct } from "@/lib/calc";
 import { Select } from "@/components/ui/Select";
-import { PROTEIN_COLORS } from "./colors";
+import { useTheme } from "@/theme/useTheme";
 
 export function MinimumWageSection({ uf, base, target }: { uf: string; base: number; target: number }) {
   const { t, locale } = useI18n();
+  const { palette } = useTheme();
   const [protein, setProtein] = useState<Protein>("beef");
   const q = useMinimumWage(uf, base);
   if (!q.data) return null;
@@ -58,22 +59,24 @@ export function MinimumWageSection({ uf, base, target }: { uf: string; base: num
       <div className="h-72" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-            <XAxis dataKey="year" tick={{ fontSize: 12, fill: "#475569" }} />
-            <YAxis tick={{ fontSize: 12, fill: "#475569" }} width={48} domain={["auto", "auto"]} />
-            <ReferenceLine y={100} stroke="#94a3b8" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={palette.grid} />
+            <XAxis dataKey="year" tick={{ fontSize: 12, fill: palette.tick }} />
+            <YAxis tick={{ fontSize: 12, fill: palette.tick }} width={48} domain={["auto", "auto"]} />
+            <ReferenceLine y={100} stroke={palette.reference} />
             <Tooltip
+              contentStyle={palette.tooltip}
+              labelStyle={{ color: palette.tooltip.color }}
               formatter={(value, name) => [
                 formatNumber(Number(value), locale, 1),
                 name === "wage" ? t("wage.line") : t("wage.incomeLine"),
               ]}
             />
             <Legend formatter={(name) => (name === "wage" ? t("wage.line") : t("wage.incomeLine"))} />
-            <Line type="monotone" dataKey="wage" stroke={PROTEIN_COLORS[protein]} strokeWidth={2} dot={false} />
+            <Line type="monotone" dataKey="wage" stroke={palette.proteins[protein]} strokeWidth={2} dot={false} />
             <Line
               type="monotone"
               dataKey="income"
-              stroke="#64748b"
+              stroke={palette.incomeLine}
               strokeDasharray="5 4"
               strokeWidth={1.5}
               dot={false}
