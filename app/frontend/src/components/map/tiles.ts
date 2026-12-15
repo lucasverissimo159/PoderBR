@@ -32,8 +32,8 @@ export const TILES: Record<string, [number, number]> = {
   RS: [1, 6],
 };
 
-const GREENS = ["#ecfdf5", "#a7f3d0", "#34d399", "#059669", "#065f46"];
-const REDS = ["#fef2f2", "#fecaca", "#f87171", "#dc2626", "#991b1b"];
+const GREENS = ["#d1fae5", "#a7f3d0", "#34d399", "#059669", "#065f46"];
+const REDS = ["#fee2e2", "#fecaca", "#f87171", "#dc2626", "#991b1b"];
 
 function step(value: number, maxAbs: number): number {
   const share = Math.min(1, Math.abs(value) / Math.max(maxAbs, 1));
