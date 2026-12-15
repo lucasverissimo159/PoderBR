@@ -24,3 +24,21 @@
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2;
   }
 }
+
+/* Map page: highlight the state under the pointer or keyboard focus. */
+.map-state path,
+.map-state rect {
+  transition: opacity 0.15s;
+}
+.map-state:hover path,
+.map-state:hover rect {
+  opacity: 0.8;
+}
+.map-state:focus {
+  outline: none;
+}
+.map-state:focus-visible path,
+.map-state:focus-visible rect {
+  stroke: #0f172a;
+  stroke-width: 3;
+}

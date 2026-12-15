@@ -223,3 +223,17 @@ export function useCountries() {
     staleTime: Infinity,
   });
 }
+
+export interface BrazilMap {
+  view_box: [number, number, number, number];
+  states: Record<string, { d: string; label: [number, number] }>;
+}
+
+export function useBrazilMap() {
+  return useQuery({
+    queryKey: ["map"],
+    queryFn: () => apiClient.fetch<BrazilMap>("/api/v1/map"),
+    staleTime: Infinity,
+    retry: false,
+  });
+}

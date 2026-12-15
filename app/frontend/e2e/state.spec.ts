@@ -97,9 +97,18 @@ const countries = {
   by_year: { "2021": [{ code: "BRA", name_pt: "Brasil", name_en: "Brazil", meat: 100, dairy_eggs: 100 }] },
 };
 
+const outline = {
+  view_box: [0, 0, 1000, 980],
+  states: { SP: { d: "M600,700L700,700L700,780L600,780Z", label: [650, 740] } },
+};
+
 async function mockApi(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
     const url = route.request().url();
+    if (url.includes("/api/v1/map")) {
+      await route.fulfill({ json: outline });
+      return;
+    }
     const json = url.includes("/meta")
       ? meta
       : url.includes("/series")
@@ -146,6 +155,7 @@ test("state page shows the new sections", async ({ page }) => {
 test("map links a state to its page", async ({ page }) => {
   await mockApi(page);
   await page.goto("/map");
+  await expect(page.getByTestId("map")).toHaveAttribute("data-kind", "outline");
   await page.getByRole("link", { name: /São Paulo/ }).click();
   await expect(page.getByRole("heading", { name: "Poder de compra em São Paulo" })).toBeVisible();
 });

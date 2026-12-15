@@ -15,6 +15,7 @@ obtidas pela primeira vez em 2026-12-14 e atualizadas automaticamente. Eles alim
 | `pnadc/t6371_v8190_trimestral.csv` | `https://apisidra.ibge.gov.br/values/t/6371/n1/all/n3/all/v/8190/p/all/c2/6794` | PNAD Contínua trimestral: média de horas habitualmente trabalhadas por semana em todos os trabalhos |
 | `bcb/sgs1619_salario_minimo.csv` | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.1619/dados?formato=json` | Banco Central, série 1619: salário mínimo nominal em vigor em cada mês (R$) |
 | `worldbank/icp2021.csv` | `https://api.worldbank.org/v2/sources/90/...` (ICP 2021) | Banco Mundial, Programa de Comparação Internacional: paridade de poder de compra (PPPGlob) e gasto per capita em dólares PPP (PCAP.PP) para consumo das famílias (9100000), carnes (1101120) e leite, queijo e ovos (1101140) |
+| `ibge/malha_uf_minima.geojson` | `https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=minima&intrarregiao=UF` | IBGE, API de malhas v3: contorno das 27 UFs (qualidade mínima), coordenadas arredondadas a 4 casas. Usado só para desenhar o mapa. Se o download falhar, o arquivo antigo fica |
 
 Categorias do IPCA (classificação 315): 7283 = 1107.Carnes; 7287 = 1107018.Carne
 de porco; 107617 = 1110009.Frango inteiro; 107618 = 1110010.Frango em pedaços;

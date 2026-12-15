@@ -240,3 +240,12 @@ def test_countries_are_an_estimate_with_brazil_as_100():
         brazil = next(r for r in rows if r["code"] == "BRA")
         assert brazil["meat"] == 100 and brazil["dairy_eggs"] == 100
         assert len(rows) >= 5
+
+
+def test_map_covers_the_27_states_from_the_ibge_outline():
+    ds = get_dataset()
+    out = ds.brazil_map()
+    assert len(out["states"]) == 27
+    assert set(out["states"]) == {s["uf"] for s in ds.data["states"] if s["uf"] != "BR"}
+    assert out["view_box"][2] == 1000
+    assert any(s["id"] == "ibge_malhas" for s in ds.meta()["sources"])

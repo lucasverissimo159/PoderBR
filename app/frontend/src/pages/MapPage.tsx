@@ -1,18 +1,13 @@
 import { Link } from "react-router-dom";
-import { useMeta, useRanking } from "@/api/states";
+import { useBrazilMap, useMeta, useRanking } from "@/api/states";
 import { useI18n } from "@/i18n/useI18n";
-import { PROTEINS, type Protein, formatPct } from "@/lib/calc";
+import { PROTEINS, type Protein } from "@/lib/calc";
 import { PageTitle, Text } from "@/components/ui/Typography";
 import { Select } from "@/components/ui/Select";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { useYearParams } from "@/components/state/YearControls";
-import { TILES, tileColor, tileTextColor } from "@/components/map/tiles";
-
-const SIZE = 64;
-const GAP = 6;
-const COLS = Math.max(...Object.values(TILES).map(([c]) => c)) + 1;
-const ROWS = Math.max(...Object.values(TILES).map(([, r]) => r)) + 1;
+import { OutlineMap, TileMap } from "@/components/map/StateMaps";
 
 export default function MapPage() {
   const { t, locale } = useI18n();
@@ -21,6 +16,7 @@ export default function MapPage() {
   const raw = params.get("protein");
   const protein: Protein = PROTEINS.includes(raw as Protein) ? (raw as Protein) : "beef";
   const ranking = useRanking(protein, base, target);
+  const outline = useBrazilMap();
 
   if (meta.isLoading) return <LoadingState message={t("common.loading")} />;
   if (meta.isError || !meta.data) {
@@ -36,9 +32,8 @@ export default function MapPage() {
 
   const yearOptions = meta.data.years.map((y) => ({ value: String(y), label: String(y) }));
   const rows = ranking.data?.states ?? [];
-  const byUf = Object.fromEntries(rows.map((r) => [r.uf, r]));
-  const maxAbs = Math.max(1, ...rows.map((r) => Math.abs(r.pp_change_pct)));
   const rose = rows.filter((r) => r.pp_change_pct > 0).length;
+  const mapProps = { rows, base, target, locale, ariaLabel: t("map.aria") };
 
   return (
     <div className="space-y-6">
@@ -57,7 +52,7 @@ export default function MapPage() {
         <Select label={t("controls.targetYear")} value={String(target)} onChange={(v) => set("target", v)} options={yearOptions} />
       </div>
 
-      {ranking.isLoading && <LoadingState message={t("common.loading")} />}
+      {(ranking.isLoading || outline.isLoading) && <LoadingState message={t("common.loading")} />}
       {ranking.isError && (
         <ErrorState
           title={t("common.error")}
@@ -66,7 +61,7 @@ export default function MapPage() {
           onRetry={() => ranking.refetch()}
         />
       )}
-      {rows.length > 0 && (
+      {rows.length > 0 && !outline.isLoading && (
         <>
           <p className="text-lg text-text-primary" data-testid="map-summary">
             {t("map.summary", {
@@ -78,46 +73,7 @@ export default function MapPage() {
             })}
           </p>
           <div className="rounded-lg border border-border bg-surface p-4 shadow-sm">
-            <svg
-              viewBox={`0 0 ${COLS * (SIZE + GAP)} ${ROWS * (SIZE + GAP)}`}
-              className="mx-auto block w-full max-w-xl"
-              role="group"
-              aria-label={t("map.aria")}
-              data-testid="map"
-            >
-              {Object.entries(TILES).map(([uf, [c, r]]) => {
-                const row = byUf[uf];
-                if (!row) return null;
-                const x = c * (SIZE + GAP);
-                const y = r * (SIZE + GAP);
-                const value = row.pp_change_pct;
-                const estimated = row.price_basis.status === "estimated";
-                const label = `${row.name}: ${formatPct(value, locale)}`;
-                const fg = tileTextColor(value, maxAbs);
-                return (
-                  <Link key={uf} to={`/?uf=${uf}&base=${base}&target=${target}`} aria-label={label}>
-                    <title>{label}</title>
-                    <rect
-                      x={x}
-                      y={y}
-                      width={SIZE}
-                      height={SIZE}
-                      rx={8}
-                      fill={tileColor(value, maxAbs)}
-                      stroke={estimated ? "#b45309" : "#cbd5e1"}
-                      strokeDasharray={estimated ? "4 3" : undefined}
-                      strokeWidth={1.5}
-                    />
-                    <text x={x + SIZE / 2} y={y + 27} textAnchor="middle" fontSize="15" fontWeight="700" fill={fg}>
-                      {uf}
-                    </text>
-                    <text x={x + SIZE / 2} y={y + 46} textAnchor="middle" fontSize="11" fill={fg}>
-                      {formatPct(value, locale)}
-                    </text>
-                  </Link>
-                );
-              })}
-            </svg>
+            {outline.data ? <OutlineMap map={outline.data} {...mapProps} /> : <TileMap {...mapProps} />}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs text-text-secondary">
               <span className="inline-flex items-center gap-1">
                 <span className="inline-block w-4 h-4 rounded bg-red-600" aria-hidden="true" />
@@ -133,7 +89,15 @@ export default function MapPage() {
               </span>
             </div>
           </div>
-          <p className="text-xs text-text-secondary">{t("map.note")}</p>
+          <p className="text-xs text-text-secondary">
+            {outline.data ? t("map.noteOutline") : t("map.note")}{" "}
+            <Link
+              to={`/compare?protein=${protein}&base=${base}&target=${target}`}
+              className="text-primary hover:underline"
+            >
+              {t("map.list")}
+            </Link>
+          </p>
         </>
       )}
     </div>

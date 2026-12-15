@@ -134,3 +134,11 @@ consumo total (9100000) e do grupo: carnes (1101120) ou leite, queijo e ovos
 grupos inteiros (não separa boi, porco, frango e ovo), e serve para comparar
 países no mesmo ano, não anos entre si. Não usamos FAO: os preços ao
 consumidor da FAO são índices por país, sem comparação de nível entre países.
+
+**Mapa.** Contorno das UFs da API de malhas do IBGE (v3, qualidade mínima),
+guardado em `data/raw/ibge/malha_uf_minima.geojson` e atualizado junto com os
+outros dados. `build_dataset.py` projeta (equiretangular, longitude × cos 15°S),
+ajusta a uma caixa de 1000 de largura e grava os caminhos SVG em
+`poderbr_dataset.json` (endpoint `/api/v1/map`). A cor de cada estado é a
+variação do poder de compra no ranking. Se o contorno não carregar, o site
+mostra uma grade de quadrados.

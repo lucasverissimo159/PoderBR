@@ -68,3 +68,11 @@ def test_new_indicator_endpoints():
     assert (
         client.get("/api/v1/states/SP/minimum-wage", params={"base_year": 1990})
     ).status_code in (400, 422)
+
+
+def test_map_endpoint_returns_svg_paths():
+    r = client.get("/api/v1/map")
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["states"]) == 27
+    assert body["states"]["SP"]["d"].startswith("M")
