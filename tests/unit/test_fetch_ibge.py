@@ -125,10 +125,33 @@ class FakeUrl:
             ("BRA", "9100000", "PCAP.PP", "YR2021", 10000.5),
         ]
         self.icp.append(("BRA", "1101120", "PPPGlob", "YR2018", None))
+        mesh = raw / "ibge" / "malha_uf_minima.geojson" if raw else None
+        if mesh is not None and mesh.exists():
+            self.mesh = json.loads(mesh.read_text(encoding="utf-8"))
+        else:
+            self.mesh = {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"codarea": code},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [[-70 + i, -10], [-69.5 + i, -10], [-69.5 + i, -9.5],
+                                 [-70 + i, -10]]
+                            ],
+                        },
+                    }
+                    for i, code in enumerate(fetch.UF_CODES)
+                ],
+            }  # fmt: skip
 
     def __call__(self, url: str):
         if "bcb.gov.br" in url:
             return list(self.wage)
+        if "malhas" in url:
+            return json.loads(json.dumps(self.mesh))
         assert "worldbank.org" in url
         data = [
             {
@@ -178,6 +201,26 @@ def test_new_sources_are_written(raw, tmp_path):
     assert {"bcb_1619", "worldbank_icp2021"} <= changed
     fetch.apply(writes, changed, raw, today="2027-01-12")
     assert (raw / "bcb" / "sgs1619_salario_minimo.csv").exists()
+
+
+def test_uf_mesh_is_written_once_as_multipolygons(raw):
+    shutil.rmtree(raw / "ibge", ignore_errors=True)
+    writes, _notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=FakeUrl(raw))
+    text = writes[raw / "ibge" / "malha_uf_minima.geojson"]
+    mesh = json.loads(text)
+    assert [f["properties"]["codarea"] for f in mesh["features"]] == fetch.UF_CODES
+    assert {f["geometry"]["type"] for f in mesh["features"]} == {"MultiPolygon"}
+    assert len(text.splitlines()) == 29  # header, one line per UF, footer
+    assert "ibge_malhas" in changed
+
+
+def test_incomplete_uf_mesh_keeps_the_old_file_with_a_warning(raw):
+    _seed_new_sources(raw)
+    url = FakeUrl(raw)
+    url.mesh["features"] = url.mesh["features"][:-1]
+    writes, notes, changed = fetch.plan(FakeSidra(raw), raw, get_url=url)
+    assert writes == {} and changed == set()
+    assert any("malha das UFs" in n for n in notes)
 
 
 def test_bad_minimum_wage_is_skipped_with_a_warning(raw):

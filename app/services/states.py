@@ -295,6 +295,13 @@ class StateDataset:
             "by_year": self.data["countries"],
         }
 
+    def brazil_map(self) -> dict:
+        """SVG paths of the 27 UFs (IBGE outline), for the map page."""
+        block = self.data.get("map")
+        if not block:
+            raise NotFoundException("Map")
+        return block
+
     def meta(self) -> dict:
         d = self.data
         return {

@@ -100,3 +100,10 @@ def get_state_today(request: Request, uf: str, ds: StateDataset = Depends(get_da
 def get_countries(request: Request, ds: StateDataset = Depends(get_dataset)):
     """Estimate: meat and milk/cheese/eggs affordability by country (Brazil = 100)."""
     return ds.countries()
+
+
+@router.get("/map")
+@limiter.limit("120/minute")
+def get_map(request: Request, ds: StateDataset = Depends(get_dataset)):
+    """SVG paths of the 27 UFs drawn from the IBGE outline (equirectangular)."""
+    return ds.brazil_map()

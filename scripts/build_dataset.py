@@ -307,6 +307,83 @@ def countries_block(icp) -> dict:
     return out_years
 
 
+MESH = RAW / "ibge" / "malha_uf_minima.geojson"
+MAP_WIDTH = 1000.0
+MAP_PAD = 8.0
+MAP_LAT0 = -15.0  # latitude where the projection keeps true proportions
+
+
+def _ring_area_centroid(ring: list[tuple[float, float]]) -> tuple[float, float, float]:
+    """Signed area and centroid of a closed ring (shoelace formula)."""
+    a = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:], strict=False):
+        cross = x0 * y1 - x1 * y0
+        a += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    a /= 2
+    if a == 0:
+        xs, ys = zip(*ring, strict=True)
+        return 0.0, sum(xs) / len(xs), sum(ys) / len(ys)
+    return a, cx / (6 * a), cy / (6 * a)
+
+
+def map_block() -> dict | None:
+    """SVG paths for the 27 UFs from the IBGE outline, or None if not downloaded.
+
+    Equirectangular projection with x scaled by cos(15°S), which keeps Brazil's
+    shapes close to what people expect, then fitted to a 1000-unit-wide box.
+    """
+    if not MESH.exists():
+        return None
+    data = json.loads(MESH.read_text(encoding="utf-8"))
+    by_code = {str(code): uf for code, uf, *_ in STATES}
+    k = math.cos(math.radians(MAP_LAT0))
+    shapes = {}
+    for feature in data["features"]:
+        uf = by_code[feature["properties"]["codarea"]]
+        shapes[uf] = [
+            [[(lon * k, -lat) for lon, lat in ring] for ring in polygon]
+            for polygon in feature["geometry"]["coordinates"]
+        ]
+    xs = [x for p in shapes.values() for poly in p for r in poly for x, _ in r]
+    ys = [y for p in shapes.values() for poly in p for r in poly for _, y in r]
+    scale = (MAP_WIDTH - 2 * MAP_PAD) / (max(xs) - min(xs))
+    height = round((max(ys) - min(ys)) * scale + 2 * MAP_PAD, 1)
+
+    def pt(x: float, y: float) -> tuple[float, float]:
+        return (
+            round((x - min(xs)) * scale + MAP_PAD, 1),
+            round((y - min(ys)) * scale + MAP_PAD, 1),
+        )
+
+    states = {}
+    for uf in sorted(shapes):
+        parts = []
+        best = (0.0, 0.0, 0.0)
+        for polygon in shapes[uf]:
+            for i, ring in enumerate(polygon):
+                points = []
+                for x, y in ring:
+                    p = pt(x, y)
+                    if not points or points[-1] != p:
+                        points.append(p)
+                if len(points) < 3:
+                    continue
+                parts.append("M" + "L".join(f"{x:g},{y:g}" for x, y in points) + "Z")
+                if i == 0:
+                    area, cx, cy = _ring_area_centroid(points)
+                    if abs(area) >= abs(best[0]):
+                        best = (area, cx, cy)
+        states[uf] = {
+            "d": "".join(parts),
+            "label": [round(best[1], 1), round(best[2], 1)],
+        }
+    if sorted(states) != sorted(uf for _, uf, *_ in STATES):
+        raise ValueError("the UF outline must cover the 27 UFs")
+    return {"view_box": [0, 0, MAP_WIDTH, height], "states": states}
+
+
 def protein_variation(
     protein: str,
     area: str,
@@ -416,6 +493,7 @@ def build() -> dict:
     work = work_block(earnings, hours, geos)
     last = years[-1]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    brazil_map = map_block()
     pnadc_date = manifest["retrieved_at"]["pnadc_7531"]
     ipca_date = manifest["retrieved_at"]["ipca_7060"]
 
@@ -476,6 +554,7 @@ def build() -> dict:
         "minimum_wage": minimum_wage_block(load_minimum_wage(), years),
         "protein_content": PROTEIN_CONTENT,
         "countries": countries_block(load_icp()),
+        "map": brazil_map,
         "ipca_areas": {c: {"name": n, "region": r} for c, (n, r) in IPCA_AREAS.items()},
         "proteins": {
             p: {"ipca_categories": v["categories"], "ipca_label": v["label"]}
@@ -575,7 +654,24 @@ def build() -> dict:
                 "url": "https://www.nepa.unicamp.br/taco/",
                 "retrieved_at": "2026-12-14",
             },
-        ],
+        ]
+        + (
+            [
+                {
+                    "id": "ibge_malhas",
+                    "provider": "IBGE",
+                    "dataset": "API de malhas geográficas, versão 3",
+                    "variable": "Contorno das Unidades da Federação, qualidade "
+                    "mínima (usado só no mapa)",
+                    "geography": "27 UFs",
+                    "period": "malha vigente",
+                    "url": "https://servicodados.ibge.gov.br/api/docs/malhas?versao=3",
+                    "retrieved_at": manifest["retrieved_at"].get("ibge_malhas", ""),
+                }
+            ]
+            if brazil_map
+            else []
+        ),
         "states": states,
     }
 

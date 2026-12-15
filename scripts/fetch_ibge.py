@@ -15,6 +15,8 @@ Refreshes the raw snapshots in data/raw that scripts/build_dataset.py reads:
   bcb/sgs1619_salario_minimo.csv Banco Central, série SGS 1619 (salário mínimo)
   worldbank/icp2021.csv          Banco Mundial, ICP 2021 (paridades de poder
                                  de compra de carnes e de leite, queijo e ovos)
+  ibge/malha_uf_minima.geojson   IBGE, API de malhas v3: contorno das 27 UFs,
+                                 qualidade mínima (para o mapa do site)
 
 Table 1419 ended in December 2019, so its files never change and are not
 downloaded again.
@@ -78,6 +80,15 @@ ICP_MEASURES = ["PCAP.PP", "PPPGlob"]
 # Table 7531, classification 1019: the ten tenths of the population ordered by
 # household income per person (Até o P10, P10-P20, ..., Maior que o P90).
 DECILES = [str(c) for c in range(49246, 49256)]
+IBGE_MESH = (
+    "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR"
+    "?formato=application/vnd.geo%2Bjson&qualidade=minima&intrarregiao=UF"
+)
+UF_CODES = [
+    "11", "12", "13", "14", "15", "16", "17",
+    "21", "22", "23", "24", "25", "26", "27", "28", "29",
+    "31", "32", "33", "35", "41", "42", "43", "50", "51", "52", "53",
+]  # fmt: skip
 
 IPCA_CATEGORIES = ["7283", "7287", "107617", "107618", "7355"]
 CHICKEN = ["107617", "107618"]
@@ -242,6 +253,52 @@ def icp(get_url) -> list[dict]:
     if not out:
         raise FetchError("ICP: no values in the answer")
     return out
+
+
+def uf_mesh(get_url) -> str:
+    """IBGE outline of the 27 UFs, as compact GeoJSON text (one UF per line).
+
+    Coordinates are rounded to 4 decimals (about 10 m) and every geometry is
+    stored as a MultiPolygon, so the same download always gives the same text.
+    """
+    data = get_url(IBGE_MESH)
+    if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
+        raise FetchError("IBGE malhas: unexpected answer")
+    features = []
+    for item in data.get("features", []):
+        code = str(item["properties"]["codarea"])
+        geom = item["geometry"]
+        if geom["type"] == "Polygon":
+            polygons = [geom["coordinates"]]
+        elif geom["type"] == "MultiPolygon":
+            polygons = geom["coordinates"]
+        else:
+            raise FetchError(f"IBGE malhas: UF {code} has a {geom['type']}")
+        out = []
+        for polygon in polygons:
+            rings = []
+            for ring in polygon:
+                points = [[round(float(p[0]), 4), round(float(p[1]), 4)] for p in ring]
+                if len(points) < 4:
+                    raise FetchError(f"IBGE malhas: UF {code} has a broken ring")
+                for lon, lat in points:
+                    if not (-75 < lon < -28 and -35 < lat < 6):
+                        raise FetchError(f"IBGE malhas: UF {code} outside Brazil")
+                rings.append(points)
+            out.append(rings)
+        features.append(
+            {
+                "type": "Feature",
+                "properties": {"codarea": code},
+                "geometry": {"type": "MultiPolygon", "coordinates": out},
+            }
+        )
+    codes = sorted(f["properties"]["codarea"] for f in features)
+    if codes != sorted(UF_CODES):
+        raise FetchError(f"IBGE malhas: expected the 27 UFs, got {codes}")
+    features.sort(key=lambda f: int(f["properties"]["codarea"]))
+    lines = ",\n".join(json.dumps(f, separators=(",", ":")) for f in features)
+    return '{"type":"FeatureCollection","features":[\n' + lines + "\n]}\n"
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -423,6 +480,20 @@ def plan(
             "Banco Mundial ICP 2021",
             sort_key=lambda r: tuple(r[f] for f in fields[:4]),
         )
+
+    if get_url is not None:
+        try:
+            mesh = uf_mesh(get_url)
+        except (FetchError, ValueError, KeyError, TypeError) as exc:
+            mesh = None
+            notes.append(f"AVISO: malha das UFs não atualizada ({exc})")
+        if mesh is not None:
+            path = raw / "ibge" / "malha_uf_minima.geojson"
+            current = path.read_text(encoding="utf-8") if path.exists() else None
+            if current != mesh:
+                writes[path] = mesh
+                changed_sources.add("ibge_malhas")
+                notes.append("Malha das UFs (IBGE): atualizada")
     return writes, notes, changed_sources
 
 
